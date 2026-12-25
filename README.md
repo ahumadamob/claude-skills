@@ -1,2 +1,24 @@
 # claude-skills
-Skills para ClaudeCode
+
+Skills para Claude Code.
+
+| Carpeta | Contenido |
+|---|---|
+| `docs/` | Perfil del programador: las decisiones de arquitectura y backend, con sus motivos |
+| `skills/` | Una carpeta por skill, con su `SKILL.md` |
+| `pruebas/` | Escenarios de prueba de cada skill |
+
+## Skills
+
+| Skill | Estado |
+|---|---|
+| `spring-rest-crud` | En preparación: escenarios de prueba definidos, falta el `SKILL.md` |
+
+## Forma de trabajo
+
+1. Se escriben los escenarios de prueba.
+2. Se corren **sin** la skill y se anota qué hace mal el agente.
+3. Se escribe la skill para corregir eso.
+4. Se corren **con** la skill, y se ajusta hasta que pasen.
+
+Cada cambio va en una rama y entra por pull request.

@@ -1,0 +1,223 @@
+# Perfil del programador — Backend
+
+## Build
+
+- Maven.
+
+## Organización de paquetes
+
+- Los paquetes se organizan **por funcionalidad**, no por capa técnica.
+- Cada entidad tiene su paquete con todo lo suyo:
+
+  ```
+  <paquete-base>/
+    persona/
+      Persona.java
+      PersonaController.java
+      PersonaService.java
+      PersonaRepository.java
+      PersonaMapper.java
+      dto/
+        PersonaCreateRequest.java
+        PersonaUpdateRequest.java
+        PersonaResponse.java
+    shared/
+      BaseEntity.java
+      PageResponse.java
+      error/          → manejo global de errores (@RestControllerAdvice)
+  ```
+
+- `shared` contiene solo lo que usan varias funcionalidades.
+- Lo que una funcionalidad expone a las demás son su **service** y su **entidad**; la entidad se expone porque la necesitan las relaciones de JPA.
+- El repository, el mapper y los DTOs son **internos**: otra funcionalidad nunca los importa.
+- Un CRUD nuevo se arma copiando la estructura de uno existente.
+
+## Controllers
+
+- Los endpoints reciben y devuelven **solo DTOs**. Nunca usan entidades, ni como parámetro ni como respuesta.
+- El controller es mínimo: recibe el request, llama al service y devuelve la respuesta.
+- El controller **no** usa mappers, repositories ni lógica de negocio.
+
+## Services
+
+- **Toda** la lógica de negocio va en el service, incluso en los CRUD simples, aunque ahí el service quede casi trivial.
+- Los métodos que usa el controller reciben DTOs de entrada y devuelven DTOs de salida.
+- El mapeo se hace **dentro del service**, con la transacción abierta.
+- En una modificación, el service:
+  1. busca la entidad;
+  2. le aplica los cambios con el mapper;
+  3. devuelve el response.
+
+  No hace falta llamar a `save()`: JPA guarda los cambios de una entidad que trajo de la base.
+
+  ```java
+  @Transactional
+  public PersonaResponse actualizar(UUID id, PersonaUpdateRequest request) {
+      Persona persona = repository.findById(id)
+              .orElseThrow(() -> new NoEncontradoException(id));
+      mapper.actualizar(persona, request);
+      return mapper.aResponse(persona);
+  }
+  ```
+
+- Las funcionalidades se comunican entre sí **solo a través del service**, nunca del repository.
+- Si otra funcionalidad necesita la entidad, el service ofrece un método que la devuelve (por ejemplo, `buscarEntidad(id)`). Ese método es solo para otros services, nunca para un controller.
+- `spring.jpa.open-in-view=false`: un acceso a una relación lazy fuera de la transacción tiene que fallar enseguida, no quedar escondido.
+
+## Base de datos
+
+- PostgreSQL.
+- **Etapa de modelado:** el esquema lo genera Hibernate (`spring.jpa.hibernate.ddl-auto=create`), con datos de prueba cargados desde `data.sql`.
+- **Fin del modelado:** se pasa a Flyway, con scripts SQL versionados, y `ddl-auto` queda en `validate`. El cambio se hace antes de guardar el primer dato real que no se quiera perder.
+
+## Entidades
+
+- Todas heredan de `BaseEntity` (`@MappedSuperclass`), que contiene **solo el `id`**. Si se pide que una entidad no herede, primero hay que definir su PK.
+- El `id` es `UUID`, versión 7, generado con `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)`. Requiere Spring Boot 4.0 o superior (Hibernate 7).
+- El `id` tiene getter pero **no setter**: lo asigna Hibernate.
+- `@Table` y `@Column` se escriben **siempre**, con `name` y `nullable` explícitos, más `length` en los String y `precision`/`scale` en los BigDecimal.
+- Las tablas se nombran en singular (`tipo_documento`).
+- Las relaciones son `@ManyToOne(fetch = FetchType.LAZY)`. Los enums se guardan con `EnumType.STRING`. Los montos son `BigDecimal`.
+- Nombres de columnas:
+  - La PK se llama siempre `id`.
+  - Las FK se llaman `<tabla>_id` (por ejemplo, `persona_id`).
+- `equals` y `hashCode` se definen una sola vez, en `BaseEntity`.
+- Los atributos son privados, con getter y setter escritos a mano. **No se usa Lombok.**
+- No se escriben constructores: el compilador agrega el vacío que exige JPA. Si se agrega uno con parámetros, hay que escribir también el vacío, como `protected`.
+- No se escribe `toString`: podría disparar cargas lazy.
+- **No** se agregan campos "por las dudas":
+  - Sin fecha de creación: si hace falta, se obtiene del UUIDv7 con `uuid_extract_timestamp(id)`.
+  - Sin fecha de modificación: se agrega solo cuando exista un uso concreto.
+  - Sin `@Version`. Ante ediciones simultáneas, **el último que guarda gana**.
+
+## Borrado
+
+- El borrado es **físico**, con FK restrictivas.
+- Si un registro está en uso, no se borra y la API responde 409 con un mensaje claro.
+- **No** hay borrado lógico genérico.
+- Si una entidad necesita "dejar de usarse" sin perder su historial, se le agrega un campo de negocio (por ejemplo, `activa`), decidido entidad por entidad.
+
+## DTOs y mappers
+
+- Los DTOs son **records** de Java.
+- Los DTOs de entrada son:
+  - `<Entidad>CreateRequest` y `<Entidad>UpdateRequest`, si el alta y la modificación difieren.
+  - `<Entidad>Request`, si son iguales.
+- El DTO de salida es `<Entidad>Response`.
+- Las entidades nunca salen por la API.
+- Los mappers se escriben a mano, uno por funcionalidad.
+- **Cada mapper tiene un test** que verifica que se copian todos los campos.
+
+## Validaciones (tres niveles)
+
+1. **DTO de entrada:** formato del dato (obligatorio, largo, patrón), con Bean Validation y `@Valid` en el controller. Responde 400 con el error de cada campo.
+2. **Entidad o service:** reglas de negocio que se cumplen siempre (por ejemplo, "fecha de fin posterior a la de inicio").
+3. **Base de datos:** NOT NULL, UNIQUE, FK y CHECK, como última red.
+
+## Respuestas de la API
+
+- **Éxito:** se devuelve el DTO directamente, sin envoltorio.
+- **Listados:** siempre paginados, con `PageResponse<T>` (contenido, página, tamaño y total).
+- **Errores:** siempre `ProblemDetail`. Las fallas de validación agregan un campo `errors` con el detalle por campo.
+- El código HTTP indica el resultado. No se usan campos como `success`.
+
+## Transacciones
+
+- Cada service lleva `@Transactional(readOnly = true)` a nivel de clase.
+- Los métodos que escriben llevan su propio `@Transactional`.
+- **Nunca** se pone `@Transactional` en controllers ni en repositories.
+
+## Excepciones
+
+- Los `throw` van en el service. También pueden ir en un método de la entidad, cuando la regla protege su propio estado.
+- Todas las excepciones propias extienden `RuntimeException`, para que `@Transactional` haga rollback.
+- Solo existen tres excepciones propias:
+
+  | Excepción | Cuándo | HTTP |
+  |---|---|---|
+  | `NoEncontradoException` | El id no existe | 404 |
+  | `ConflictoException` | Registro en uso o duplicado | 409 |
+  | `ReglaNegocioException` | No se cumple una regla de negocio | 422 |
+
+- No se crean excepciones propias para errores de formato. Esos los lanza Spring (`MethodArgumentNotValidException`) y responden 400.
+- El mensaje de la excepción está en español y es el que ve el usuario (va en el `detail` del `ProblemDetail`). No se usa un catálogo de códigos de error.
+- **Duplicados previsibles** (por ejemplo, un nombre UNIQUE): se consultan antes en el service y se lanza `ConflictoException`. La restricción de la base queda como red de seguridad.
+- **Borrar un registro en uso:** no se consulta antes, porque eso invertiría las dependencias entre funcionalidades. Se borra, se fuerza `flush()` y, si la base rechaza el borrado, la `DataIntegrityViolationException` se convierte en `ConflictoException`:
+
+  ```java
+  @Transactional
+  public void eliminar(UUID id) {
+      Categoria categoria = buscarEntidad(id);
+      try {
+          repository.delete(categoria);
+          repository.flush();
+      } catch (DataIntegrityViolationException e) {
+          throw new ConflictoException("La categoría está en uso y no se puede eliminar.");
+      }
+  }
+  ```
+
+## Manejo global de errores
+
+- `GlobalExceptionHandler` con `@RestControllerAdvice`, en `shared/error`.
+- Traduce cada excepción a un `ProblemDetail`:
+  - `MethodArgumentNotValidException` → 400, con el campo `errors` y el detalle de cada campo.
+  - Las tres excepciones propias → su código, según la tabla.
+  - `DataIntegrityViolationException` no traducida en el service → 409, con un mensaje genérico.
+  - `Exception` → 500, con un mensaje neutro. Nunca se devuelve el stack trace; el detalle se registra en el log.
+
+## Usuarios (sin seguridad)
+
+- Existe la entidad `Usuario`. Las entidades que tienen dueño llevan `usuario_id`. Puede haber entidades comunes a todos, sin dueño.
+- **Cada usuario ve solo lo suyo**, en las entidades con dueño.
+- El usuario actual se obtiene **solo** del componente `UsuarioActual`, en `shared`. Por ahora lo lee del header `X-Usuario-Id`, y el frontend tiene un selector de usuario.
+- El usuario **nunca** viaja en la URL: nada de `/usuarios/{id}/categorias`.
+- Los services filtran siempre por el usuario actual (por ejemplo, `findByIdAndUsuario`).
+- Pedir un registro de otro usuario responde **404**, no 403, para no revelar que existe.
+- En las entidades con dueño, las restricciones UNIQUE son por usuario: `UNIQUE(usuario_id, nombre)`.
+- ⚠️ El header se puede falsificar trivialmente y **no sirve para producción**. Cuando llegue Spring Security, se cambia solo `UsuarioActual`; los services no cambian.
+
+## Tests
+
+- Todos los tests se escriben con JUnit, viven en `src/test/java` con la misma organización por funcionalidad y se ejecutan con `mvn test`.
+- **Unitarios** (`<Clase>Test`): sin Spring ni base de datos. Prueban los mappers y los métodos con reglas de negocio.
+- **Integración de API** (`<Entidad>ApiTest`): `@SpringBootTest` + MockMvc contra PostgreSQL en Docker (Testcontainers con `@ServiceConnection`). Cubren por cada entidad:
+  - Alta: correcta, datos inválidos (400) y duplicado (409).
+  - Obtener: existe (200), no existe (404) y es de otro usuario (404).
+  - Listar: paginación, orden y que solo traiga lo del usuario actual.
+  - Modificar: correcta, no existe (404) y regla rota (422).
+  - Eliminar: correcta y registro en uso (409).
+
+  Cada test crea su propio usuario, así los datos no se pisan entre tests.
+- Requieren Docker Desktop (o Rancher Desktop) encendido.
+
+### Etapas
+
+- **Durante el moldeado:** solo tests unitarios, más verificación manual con los archivos `.http`.
+- **Fin del moldeado:** es el mismo hito que el paso a Flyway. Se escriben los tests de integración de todas las entidades **antes** de cargar datos reales.
+
+### Ejecución (para ahorrar salida)
+
+- En `src/test/resources/application.properties`:
+
+  ```properties
+  spring.main.banner-mode=off
+  spring.jpa.show-sql=false
+  logging.level.root=WARN
+  logging.level.org.testcontainers=WARN
+  ```
+
+- Durante el desarrollo se ejecuta solo la clase afectada: `mvn -q test -Dtest=<Clase>`.
+- Al terminar una tarea se ejecuta la suite completa: `mvn -q test`.
+- Ante un fallo, se lee solo el reporte de la clase que falló, en `target/surefire-reports/`.
+- Maven se ejecuta siempre con `-q`.
+
+## Pruebas manuales
+
+- Cada funcionalidad tiene su archivo `.http` en `docs/api/` (por ejemplo, `categorias.http`), con las peticiones de cada endpoint.
+- Lo genera el agente junto con el endpoint.
+
+## Pendiente de definir
+
+- Convenciones de listados: paginación, orden y filtros, y la forma exacta de `PageResponse`.
+- Seguridad: fuera del proyecto chico. Se define para la app de presupuestos.
