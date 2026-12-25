@@ -1,0 +1,51 @@
+@host = http://localhost:8080
+@usuario = 00000000-0000-0000-0000-000000000000
+@sala = 00000000-0000-0000-0000-000000000000
+@id = 00000000-0000-0000-0000-000000000000
+
+### Listar
+GET {{host}}/api/reservas?page=0&size=20&sort=fecha,desc
+X-Usuario-Id: {{usuario}}
+
+### Obtener una
+GET {{host}}/api/reservas/{{id}}
+X-Usuario-Id: {{usuario}}
+
+### Crear
+POST {{host}}/api/reservas
+X-Usuario-Id: {{usuario}}
+Content-Type: application/json
+
+{
+  "codigo": "R-1",
+  "precio": 1500.50,
+  "fecha": "2026-03-15",
+  "comentario": "Con proyector",
+  "estado": "CONFIRMADA",
+  "salaId": "{{sala}}"
+}
+
+### Crear con datos inválidos: 400 con el error de cada campo
+POST {{host}}/api/reservas
+X-Usuario-Id: {{usuario}}
+Content-Type: application/json
+
+{}
+
+### Modificar
+PUT {{host}}/api/reservas/{{id}}
+X-Usuario-Id: {{usuario}}
+Content-Type: application/json
+
+{
+  "codigo": "R-1",
+  "precio": 1800,
+  "fecha": "2026-03-16",
+  "comentario": null,
+  "estado": "CONFIRMADA",
+  "salaId": "{{sala}}"
+}
+
+### Eliminar
+DELETE {{host}}/api/reservas/{{id}}
+X-Usuario-Id: {{usuario}}

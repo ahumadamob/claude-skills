@@ -43,6 +43,8 @@
 - Los endpoints reciben y devuelven **solo DTOs**. Nunca usan entidades, ni como parámetro ni como respuesta.
 - El controller es mínimo: recibe el request, llama al service y devuelve la respuesta.
 - El controller **no** usa mappers, repositories ni lógica de negocio.
+- Rutas: `/api/` y el plural en español, en minúsculas y con guiones (`/api/tipos-documento`).
+- `POST` responde 201 con `Location`; `DELETE`, 204; el resto, 200. La modificación es con `PUT` y lleva el registro completo.
 
 ## Services
 
@@ -157,6 +159,8 @@ Por cada relación se aplica la primera fila que coincida:
 2. **Entidad o service:** reglas de negocio que se cumplen siempre (por ejemplo, "fecha de fin posterior a la de inicio").
 3. **Base de datos:** NOT NULL, UNIQUE, FK y CHECK, como última red.
 
+Los textos salen de `src/main/resources/ValidationMessages.properties`, uno por proyecto. Los de un solo campo van en su anotación. Se confirman antes de escribir el código.
+
 Los mensajes van **siempre en español**, sin importar el idioma del navegador:
 
 ```properties
@@ -168,8 +172,30 @@ spring.web.locale-resolver=fixed
 
 - **Éxito:** se devuelve el DTO directamente, sin envoltorio.
 - **Listados:** siempre paginados, con `PageResponse<T>` (contenido, página, tamaño y total).
-- **Errores:** siempre `ProblemDetail`. Las fallas de validación agregan un campo `errors` con el detalle por campo.
+- **Errores:** siempre `ProblemDetail`. Si corresponden a campos del request, agregan `errors`: el nombre del campo y la **lista** de sus mensajes.
+
+  ```json
+  {
+    "status": 400,
+    "title": "Bad Request",
+    "detail": "Hay datos inválidos.",
+    "errors": {
+      "codigo": ["Es obligatorio."],
+      "importe": ["Tiene que ser mayor que cero.", "Admite hasta 13 enteros y 2 decimales."]
+    }
+  }
+  ```
+
+  Las claves se llaman igual que los campos del request, para que el front marque cada control del formulario. Tiene la misma forma en 400, 409 y 422.
+- `status` y `title` repiten lo que ya dice HTTP. Se dejan porque son parte del estándar (RFC 9457) y así los errores propios y los de Spring tienen la misma forma. El front no los usa.
 - El código HTTP indica el resultado. No se usan campos como `success`.
+
+## Listados
+
+- `page`, `size` y `sort` son opcionales: página 0, 20 registros, lo más nuevo primero. El máximo es 100 por página.
+- Se ordena por cualquier atributo propio de la entidad. Uno inexistente, o de una relación, responde 400.
+- Siempre se desempata por `id`: sin un orden completo, un registro puede repetirse entre páginas. Lo resuelve `Paginacion.ordenar`.
+- `PageResponse` tiene `content`, `page`, `size`, `totalElements` y `totalPages`.
 
 ## Transacciones
 
@@ -272,5 +298,6 @@ spring.web.locale-resolver=fixed
 
 ## Pendiente de definir
 
-- Convenciones de listados: tamaño máximo de página, orden por defecto y por qué campos se puede ordenar. `PageResponse` ya está definido: `content`, `page`, `size`, `totalElements` y `totalPages`.
+- Filtros de los listados: se definen cuando una pantalla los necesite.
+- Exportar el contrato OpenAPI con springdoc.
 - Seguridad: fuera del proyecto chico. Se define para la app de presupuestos.

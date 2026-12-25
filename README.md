@@ -12,7 +12,7 @@ Skills para Claude Code.
 
 | Skill | Estado |
 |---|---|
-| `spring-rest-crud` | Entidad, repository, DTOs, mapper y service probados. Falta el controller |
+| `spring-rest-crud` | CRUD completo. Hasta el service, probado. Controller escrito, **sin probar con agentes** |
 
 ## Forma de trabajo
 
