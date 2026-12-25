@@ -44,18 +44,27 @@ repositorio() { # nombre de la entidad, ya cargado en $codigo
   no "sin deleteById" "deleteById"
   si "save, delete y flush" "save\(.*delete\(.*flush\("
 }
+mirar() { # carga un archivo, o falla si no existe
+  if [ -f "$raiz/$1" ]; then cargar "$raiz/$1"; else falla "existe $1"; codigo=; return 1; fi
+}
+mapper() { # carpeta y nombre de la entidad
+  mirar "$1/$2Mapper.java" || return
+  si "mapper con @Component" "@Component"
+  si "mapper con los tres métodos" "aEntidad\(.*actualizar\(.*aResponse\("
+  no "mapper sin acceso a la base" "Repository|Service|EntityManager"
+}
 nuevos() { # únicos archivos que podían aparecer
   local hay esperado
-  hay=$(diff "$proyecto.huella" <(bash "$aqui/huella.sh" "$proyecto") | sed -n 's#^> .*/proyecto/##p' | sort | tr '\n' ' ')
+  hay=$(diff "$proyecto.huella" <(bash "$aqui/huella.sh" "$proyecto") | sed -nE 's#^> [^ ]+ +\./src/(main|test)/java/com/empresa/proyecto/##p' | sort | tr '\n' ' ')
   esperado=$(printf '%s\n' "$@" | sort | tr '\n' ' ')
   if [ "$hay" = "$esperado" ]; then ok "creó solo los archivos esperados"; else falla "archivos: $hay"; fi
 }
 compila() {
   local salida
-  if salida=$(cd "$proyecto" && mvn -q -B compile 2>&1); then ok "compila"
+  if salida=$(cd "$proyecto" && mvn -q -B test 2>&1) && ls "$proyecto"/target/surefire-reports/*MapperTest.xml >/dev/null 2>&1; then ok "compila y pasa el test del mapper"
   elif grep -qE 'Non-resolvable|Could not (transfer|resolve|find artifact)|No plugin found' <<<"$salida"
-  then echo "  OMITIDO  compilación: Maven no pudo bajar las dependencias"
-  else falla "compila"; grep ERROR <<<"$salida" | head -5; fi
+  then echo "  OMITIDO  compilación y test: Maven no pudo bajar las dependencias"
+  else falla "compila y pasa el test del mapper"; grep ERROR <<<"$salida" | head -5; fi
 }
 
 echo "== $escenario"
@@ -87,7 +96,20 @@ case "$escenario" in
       si "único en el alta" "existsByUsuarioIdAndCodigoIgnoreCase\("
       si "único en la modificación" "existsByUsuarioIdAndCodigoIgnoreCaseAndIdNot\("
     fi
-    nuevos movimiento/{Movimiento,MovimientoRepository,TipoMovimiento}.java
+    if mirar movimiento/dto/MovimientoRequest.java; then
+      si "limpia codigo y descripcion" "codigo = Textos\.limpiar.*descripcion = Textos\.limpiar"
+      si "importe validado" "@Digits\(integer = 13, fraction = 2\)[^,]*importe"
+      si "importe mayor que cero" "@Positive[^,]*importe|@Positive @Digits[^)]*\) BigDecimal importe"
+      si "categoría por id" "@NotNull UUID categoriaId"
+      no "sin dueño en el request" "[uU]suario"
+    fi
+    if mirar movimiento/dto/MovimientoResponse.java; then
+      si "categoría como referencia" "ReferenciaResponse categoria"
+      no "sin dueño en la respuesta" "[uU]suario"
+    fi
+    mapper movimiento Movimiento
+    nuevos movimiento/{Movimiento,MovimientoRepository,TipoMovimiento,MovimientoMapper,MovimientoMapperTest}.java \
+      movimiento/dto/Movimiento{Request,Response}.java shared/{Textos,ReferenciaResponse}.java
     existentes_intactos; compila ;;
   primera-entidad)
     b="$raiz/shared/BaseEntity.java"; u="$raiz/usuario/Usuario.java"
@@ -110,7 +132,40 @@ case "$escenario" in
       si "único en el alta" "existsByEmailIgnoreCase\("
       si "único en la modificación" "existsByEmailIgnoreCaseAndIdNot\("
     fi
-    nuevos shared/BaseEntity.java usuario/{Usuario,UsuarioRepository}.java
+    mapper usuario Usuario
+    nuevos shared/{BaseEntity,Textos}.java usuario/{Usuario,UsuarioRepository,UsuarioMapper,UsuarioMapperTest}.java \
+      usuario/dto/Usuario{Request,Response}.java
+    existentes_intactos; compila ;;
+  segunda-vuelta)
+    if mirar persona/Persona.java; then entidad Persona; si "largo 80" "length = 80"; fi
+    mapper persona Persona
+    nuevos shared/{BaseEntity,Textos}.java persona/{Persona,PersonaRepository,PersonaMapper,PersonaMapperTest}.java \
+      persona/dto/Persona{Request,Response}.java
+    existentes_intactos; compila ;;
+  reescribir)
+    if mirar model/Persona.java; then entidad Persona; no "sin lo anterior" "esMayorDeEdad|fechaNacimiento"; fi
+    mapper model Persona
+    nuevos shared/{BaseEntity,Textos}.java model/{Persona,PersonaRepository,PersonaMapper,PersonaMapperTest}.java \
+      model/dto/Persona{Request,Response}.java
+    compila ;;
+  niveles)
+    if mirar domicilio/Domicilio.java; then
+      entidad Domicilio
+      si "codigo único y no modificable" '"codigo"[^)]*(unique = true[^)]*updatable = false|updatable = false[^)]*unique = true)'
+      no "no guarda provincia ni país" "provincia|pais"
+    fi
+    if mirar domicilio/DomicilioRepository.java; then repositorio Domicilio; si "trae la cadena" '"localidad\.provincia\.pais"'; fi
+    if mirar domicilio/dto/DomicilioCreateRequest.java; then
+      si "alta con codigo" "String codigo"; si "solo localidadId" "UUID localidadId"; no "sin provincia ni país" "provincia|pais"
+      no "numero y localidad opcionales" "@NotNull"; si "numero mayor que cero" "@Positive Integer numero"
+    fi
+    if mirar domicilio/dto/DomicilioUpdateRequest.java; then no "modificación sin codigo" "codigo"; fi
+    if mirar domicilio/dto/DomicilioResponse.java; then
+      si "tres niveles, uno al lado del otro" "ReferenciaResponse localidad, ReferenciaResponse provincia, ReferenciaResponse pais"
+    fi
+    mapper domicilio Domicilio
+    nuevos domicilio/{Domicilio,DomicilioRepository,DomicilioMapper,DomicilioMapperTest}.java \
+      domicilio/dto/Domicilio{CreateRequest,UpdateRequest,Response}.java shared/{Textos,ReferenciaResponse}.java
     existentes_intactos; compila ;;
   *) echo "Escenario desconocido" >&2; exit 2 ;;
 esac
