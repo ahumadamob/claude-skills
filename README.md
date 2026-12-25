@@ -12,7 +12,7 @@ Skills para Claude Code.
 
 | Skill | Estado |
 |---|---|
-| `spring-rest-crud` | CRUD completo, de la tabla a los endpoints. Probada con 17 escenarios |
+| `spring-rest-crud` | CRUD completo, de la tabla a los endpoints. Probada con 16 escenarios |
 
 ## Instalación
 
