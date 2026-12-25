@@ -10,7 +10,7 @@ case "$escenario" in
   sin-service) variante=completo ;;
   gradle|sin-validation|boot-3-5|completo|niveles) variante=$escenario ;;
   git-sucio|entidad-existente|reescribir)             variante=con-persona ;;
-  sin-usuario|incompleto|incoherente|primera-entidad|regla) variante= ;;
+  sin-usuario|incompleto|incoherente|primera-entidad|regla|mensajes) variante= ;;
   *) echo "Escenario desconocido: $escenario" >&2; exit 2 ;;
 esac
 [ ! -e "$destino" ] || { echo "Ya existe: $destino" >&2; exit 2; }

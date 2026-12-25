@@ -7,7 +7,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.repository.Repository;
 
-public interface ReservaRepository extends Repository<Reserva, UUID> {
+interface ReservaRepository extends Repository<Reserva, UUID> {
 
     Reserva save(Reserva reserva);
 

@@ -29,7 +29,8 @@
 
 - `shared` contiene solo lo que usan varias funcionalidades.
 - Lo que una funcionalidad expone a las demás son su **service** y su **entidad**; la entidad se expone porque la necesitan las relaciones de JPA.
-- El repository, el mapper y los DTOs son **internos**: otra funcionalidad nunca los importa.
+- El repository, el mapper, el controller y los DTOs son **internos**: otra funcionalidad nunca los importa.
+- La visibilidad lo hace cumplir: el repository, el mapper y el controller no llevan `public`, y usarlos desde otro paquete no compila. Los DTOs sí lo llevan, porque están en el subpaquete `dto`.
 - Un CRUD nuevo se arma copiando la estructura de uno existente.
 
 ## Idioma de los nombres
@@ -43,8 +44,12 @@
 - Los endpoints reciben y devuelven **solo DTOs**. Nunca usan entidades, ni como parámetro ni como respuesta.
 - El controller es mínimo: recibe el request, llama al service y devuelve la respuesta.
 - El controller **no** usa mappers, repositories ni lógica de negocio.
+- Rutas: `/api/` y el plural en español, en minúsculas y con guiones (`/api/tipos-documento`).
+- `POST` responde 201 con `Location`; `DELETE`, 204; el resto, 200. La modificación es con `PUT` y lleva el registro completo.
 
 ## Services
+
+- **Sin interfaz ni `Impl`.** Con una sola implementación, la interfaz es un archivo más que no aporta nada: Spring y Mockito trabajan directo con la clase. Se agrega solo cuando haya dos implementaciones reales, por ejemplo un `Notificador` por email y otro por WhatsApp.
 
 - **Toda** la lógica de negocio va en el service, incluso en los CRUD simples, aunque ahí el service quede casi trivial.
 - Los métodos que usa el controller reciben DTOs de entrada y devuelven DTOs de salida.
@@ -116,7 +121,7 @@
 
 ## DTOs y mappers
 
-- Los DTOs son **records** de Java, en el subpaquete `dto`.
+- Los DTOs son **records** de Java, en el subpaquete `dto`. Se llaman `Request` y `Response`: el nombre dice si entran o salen, y el paquete ya dice que son DTOs.
 - El dueño no aparece en ningún DTO. El `id` va solo en la respuesta; en la modificación viaja en la URL.
 - El listado y el detalle usan el mismo `Response`.
 - Los enums viajan con su nombre (`"INGRESO"`) y las fechas en formato ISO.
@@ -157,6 +162,8 @@ Por cada relación se aplica la primera fila que coincida:
 2. **Entidad o service:** reglas de negocio que se cumplen siempre (por ejemplo, "fecha de fin posterior a la de inicio").
 3. **Base de datos:** NOT NULL, UNIQUE, FK y CHECK, como última red.
 
+Los textos salen de `src/main/resources/ValidationMessages.properties`, uno por proyecto. Los de un solo campo van en su anotación. Se confirman antes de escribir el código.
+
 Los mensajes van **siempre en español**, sin importar el idioma del navegador:
 
 ```properties
@@ -168,8 +175,30 @@ spring.web.locale-resolver=fixed
 
 - **Éxito:** se devuelve el DTO directamente, sin envoltorio.
 - **Listados:** siempre paginados, con `PageResponse<T>` (contenido, página, tamaño y total).
-- **Errores:** siempre `ProblemDetail`. Las fallas de validación agregan un campo `errors` con el detalle por campo.
+- **Errores:** siempre `ProblemDetail`. Si corresponden a campos del request, agregan `errors`: el nombre del campo y la **lista** de sus mensajes.
+
+  ```json
+  {
+    "status": 400,
+    "title": "Bad Request",
+    "detail": "Hay datos inválidos.",
+    "errors": {
+      "codigo": ["Es obligatorio."],
+      "importe": ["Tiene que ser mayor que cero.", "Admite hasta 13 enteros y 2 decimales."]
+    }
+  }
+  ```
+
+  Las claves se llaman igual que los campos del request, para que el front marque cada control del formulario. Tiene la misma forma en 400, 409 y 422.
+- `status` y `title` repiten lo que ya dice HTTP. Se dejan porque son parte del estándar (RFC 9457) y así los errores propios y los de Spring tienen la misma forma. El front no los usa.
 - El código HTTP indica el resultado. No se usan campos como `success`.
+
+## Listados
+
+- `page`, `size` y `sort` son opcionales: página 0, 20 registros, lo más nuevo primero. El máximo es 100 por página.
+- Se ordena por cualquier atributo propio de la entidad. Uno inexistente, o de una relación, responde 400.
+- Siempre se desempata por `id`: sin un orden completo, un registro puede repetirse entre páginas. Lo resuelve `Paginacion.ordenar`.
+- `PageResponse` tiene `content`, `page`, `size`, `totalElements` y `totalPages`.
 
 ## Transacciones
 
@@ -272,5 +301,6 @@ spring.web.locale-resolver=fixed
 
 ## Pendiente de definir
 
-- Convenciones de listados: tamaño máximo de página, orden por defecto y por qué campos se puede ordenar. `PageResponse` ya está definido: `content`, `page`, `size`, `totalElements` y `totalPages`.
+- Filtros de los listados: se definen cuando una pantalla los necesite.
+- Exportar el contrato OpenAPI con springdoc.
 - Seguridad: fuera del proyecto chico. Se define para la app de presupuestos.

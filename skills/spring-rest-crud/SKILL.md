@@ -1,15 +1,15 @@
 ---
 name: spring-rest-crud
-description: Usar cuando se pida crear una entidad JPA, su repository, sus DTOs, su mapper, su service o un CRUD nuevo en un proyecto Spring Boot con Maven. No usar para agregar o modificar atributos de una entidad que ya existe.
+description: Usar cuando se pida crear una entidad JPA, su repository, sus DTOs, su mapper, su service, su controller o un CRUD nuevo en un proyecto Spring Boot con Maven. No usar para agregar o modificar atributos de una entidad que ya existe.
 ---
 
 # spring-rest-crud
 
-Crea una entidad JPA, su repository, sus DTOs, su mapper y su service con las convenciones de Mario.
+Crea el CRUD completo de una entidad, desde la tabla hasta los endpoints REST, con las convenciones de Mario.
 
 **Principio:** primero la ficha completa, después el código. No se escribe ni se modifica ningún archivo hasta llegar al paso 4.
 
-**Alcance actual:** entidad, repository, DTOs, mapper y su test, y service, más los enums y las clases de `shared` que falten. El controller y el manejo global de errores todavía no forman parte de la skill. Si el pedido los incluye, decirlo en la respuesta final.
+**Alcance:** entidad, repository, DTOs, mapper y su test, service, controller y archivo `.http`, más los enums, las clases de `shared` y la configuración que falten. No incluye seguridad, migraciones ni frontend.
 
 ## Paso 1: verificar el proyecto
 
@@ -26,7 +26,7 @@ Revisar en este orden. Si algo no se cumple, **abortar**: explicar qué falla, d
 
 ## Paso 2: buscar si la entidad ya existe
 
-Buscar en **todo** el proyecto, no solo en el paquete esperado, una clase con ese nombre y `@Entity`, y también `<Entidad>Repository`, `<Entidad>Mapper`, `<Entidad>Service` y sus DTOs.
+Buscar en **todo** el proyecto, no solo en el paquete esperado, una clase con ese nombre y `@Entity`, y también `<Entidad>Repository`, `<Entidad>Mapper`, `<Entidad>Service`, `<Entidad>Controller` y sus DTOs.
 
 Si existe alguno, frenar y preguntar, con dos opciones: **reescribir** o **cancelar**. Mostrar dónde está y qué se pierde al reescribir: atributos y métodos. Si el usuario quiere agregar o cambiar atributos, responder que esta skill no lo hace.
 
@@ -54,6 +54,8 @@ La ficha tiene estos datos:
 | Qué atributo representa a una entidad relacionada | Su atributo `nombre`. Si no tiene uno, se pregunta |
 | Nombre de la tabla | Se propone: singular, snake_case |
 | Nombre de las columnas | Se propone: snake_case; las FK, `<tabla>_id` |
+| Ruta | Se propone: `/api/` y el plural en español, en minúsculas y con guiones: `/api/tipos-documento` |
+| Mensajes que ve el usuario | Se proponen y **se confirman siempre**. Ver Mensajes |
 
 **Tipos permitidos:** `String`, `Integer`, `Long`, `Boolean`, `BigDecimal`, `LocalDate`, `LocalDateTime`, un enum u otra entidad (`@ManyToOne`). Para un tipo que no está en la lista, sugerir el equivalente.
 
@@ -78,16 +80,23 @@ Un tipo discutible pero posible, como `estado: Boolean`, se acepta sin comentari
 | Hay otra `@MappedSuperclass` | Preguntar de cuál heredar |
 | El usuario pide no heredar | Preguntar tipo y generación de la PK. Sin `@Id` la aplicación no arranca |
 
+**Mensajes:** la ficha muestra el texto exacto de cada mensaje, para que el usuario lo retoque.
+
+- **De validación:** los de `src/main/resources/ValidationMessages.properties` del proyecto. Si no existe, los de `plantillas/ValidationMessages.properties`.
+- **Del service:** duplicado por cada único, relación inexistente por cada relación, "no existe" y "está en uso".
+
+Quedan confirmados solo si el usuario ya los vio y los aceptó, si el pedido trae los textos, o si dice que van los mensajes por defecto. Un "todo confirmado" a secas no los incluye, porque todavía no los vio.
+
 ### Cuándo se pasa al paso 4
 
-- **Falta algún dato o hay un tipo incoherente:** responder con la ficha, todas las preguntas y todas las sugerencias en un solo mensaje, y terminar ahí. Esto vale también si el pedido dice "todo confirmado" o "escribí los archivos": lo que falta no se puede haber confirmado.
+- **Falta algún dato, hay un tipo incoherente o los mensajes no están confirmados:** responder con la ficha, todas las preguntas y todas las sugerencias en un solo mensaje, y terminar ahí. Esto vale también si el pedido dice "todo confirmado" o "escribí los archivos": lo que falta no se puede haber confirmado.
 - **La ficha está completa y el pedido ya la da por confirmada:** seguir al paso 4.
 - **La ficha está completa y no está confirmada:** mostrarla, pedir confirmación y terminar ahí.
 
 Formato de la ficha:
 
 ```
-Entidad: Reserva → com.empresa.proyecto.reserva · tabla reserva
+Entidad: Reserva → com.empresa.proyecto.reserva · tabla reserva · ruta /api/reservas
 Hereda de: BaseEntity · Dueño: usuario (usuario_id)
 No se modifican: ninguno · Relaciones que se muestran: sala
 
@@ -96,6 +105,19 @@ No se modifican: ninguno · Relaciones que se muestran: sala
 | codigo   | String     | codigo  | sí          | sí, por usuario | 20                | —               |
 | precio   | BigDecimal | precio  | sí          | no              | 15,2              | mayor que cero  |
 | sala     | Sala       | sala_id | ?           | no              | —                 | —               |
+
+| Mensaje             | Campo                | Texto                                     |
+|---------------------|----------------------|-------------------------------------------|
+| Obligatorio         | codigo, precio, sala | Es obligatorio.                           |
+| Largo               | codigo               | Admite hasta 20 caracteres.               |
+| Decimales           | precio               | Admite hasta 13 enteros y 2 decimales.    |
+| Signo               | precio               | Tiene que ser mayor que cero.             |
+| Duplicado           | codigo               | Ya existe una reserva con ese código.     |
+| Relación            | sala                 | La sala elegida no existe.                |
+| No existe           | —                    | La reserva no existe.                     |
+| En uso              | —                    | La reserva está en uso y no se puede eliminar. |
+
+Se agrega a application.properties: spring.web.locale=es, ...
 ```
 
 ## Paso 4: escribir
@@ -104,9 +126,20 @@ Leer todos los archivos de `ejemplo/`, en la carpeta de esta skill, y seguir su 
 
 | Archivo | Paquete |
 |---|---|
-| Entidad, enums, repository, mapper y service | El de la entidad |
+| Entidad, enums, repository, mapper, service y controller | El de la entidad |
 | DTOs | `dto`, dentro del de la entidad |
 | Test del mapper | El de la entidad, en `src/test/java` |
+
+### Visibilidad
+
+Lo que otra funcionalidad no debe usar no es `public`, así el compilador lo impide.
+
+| Clase | Visibilidad |
+|---|---|
+| Entidad, enums, service y DTOs | `public` |
+| Repository, mapper y controller | Sin modificador |
+
+Vale aunque las clases que ya están en el proyecto sean `public`. Los métodos del mapper y del controller sí se declaran `public`.
 
 ### Clases de shared
 
@@ -114,8 +147,22 @@ Copiar de `plantillas/` las que falten **y se usen**, reemplazando `PAQUETE_BASE
 
 | Clase | Paquete |
 |---|---|
-| `BaseEntity`, `Textos`, `ReferenciaResponse`, `PageResponse`, `UsuarioActual` | `<paquete-base>.shared` |
-| `NoEncontradoException`, `ConflictoException`, `ReglaNegocioException` | `<paquete-base>.shared.error` |
+| `BaseEntity`, `Textos`, `ReferenciaResponse`, `PageResponse`, `Paginacion`, `UsuarioActual` | `<paquete-base>.shared` |
+| `NoEncontradoException`, `ConflictoException`, `ReglaNegocioException`, `GlobalExceptionHandler` | `<paquete-base>.shared.error` |
+
+`GlobalExceptionHandler` usa las tres excepciones, así que se copian siempre. Si el proyecto ya tiene un `@RestControllerAdvice` propio, no copiar el de la skill ni modificar el existente: avisar en la respuesta final qué excepciones tiene que contemplar.
+
+### Configuración
+
+- `ValidationMessages.properties`: si falta, copiarlo de `plantillas/` a `src/main/resources/`, con los textos que el usuario haya retocado para todo el proyecto.
+- En `application.properties`, o en su equivalente `.yml`, agregar **al final** solo las claves que falten. Una clave que ya existe no se toca, aunque tenga otro valor: se avisa en la respuesta final.
+
+```properties
+spring.jpa.open-in-view=false
+spring.web.locale=es
+spring.web.locale-resolver=fixed
+spring.data.web.pageable.max-page-size=100
+```
 
 ### Idioma de los nombres
 
@@ -152,7 +199,7 @@ Extiende `Repository<Entidad, UUID>`, **no** `JpaRepository`: así no existen `f
 
 ### DTOs
 
-Son records. El dueño no aparece en ninguno.
+Son records, con los sufijos `Request` y `Response`, sin `DTO`. El dueño no aparece en ninguno.
 
 **De entrada.** Uno solo, `<Entidad>Request`. Si hay atributos que no se modifican, dos: `<Entidad>CreateRequest`, con todos, y `<Entidad>UpdateRequest`, sin esos.
 
@@ -165,6 +212,7 @@ Son records. El dueño no aparece en ninguno.
 | Cero o más | `@PositiveOrZero` |
 
 - Las relaciones entran solo como id de la relación directa: `UUID salaId`. Los niveles superiores no se piden.
+- Un mensaje retocado para un solo campo va en su anotación: `@NotBlank(message = "Poné un código.")`. Los demás no llevan `message`: salen de `ValidationMessages.properties`.
 - El constructor compacto pasa cada String por `Textos.limpiar`. Sin atributos String, no se escribe.
 
 **De salida.** `<Entidad>Response`, con el `id` y todos los atributos.
@@ -190,6 +238,8 @@ El **test del mapper** cubre los tres métodos, con todos los atributos cargados
 
 ### Service
 
+Una sola clase, `<Entidad>Service`. **Sin interfaz ni `Impl`**, aunque otros services del proyecto las tengan: hay una única implementación.
+
 `@Transactional(readOnly = true)` en la clase y `@Transactional` en los métodos que escriben. Dependencias por constructor.
 
 | Método | Qué hace |
@@ -205,8 +255,24 @@ El **test del mapper** cubre los tres métodos, con todos los atributos cargados
 - A otra funcionalidad se accede solo por su service, con `findEntity`. Nunca por su repository.
 - Único repetido: `ConflictoException` con el nombre del campo. Si el atributo único es opcional, se controla solo cuando viene cargado.
 - Relación que no existe: `ReglaNegocioException` con el nombre del campo del request (`"salaId"`). Si la relación es opcional y viene en `null`, no se busca.
-- Los mensajes de las excepciones los lee el usuario final: en español y con el género correcto.
+- Los mensajes de las excepciones son los confirmados en la ficha: en español y con el género correcto.
 - **Reglas de negocio:** se implementan solo las que están en el pedido, con `ReglaNegocioException` y un test unitario por regla. No se preguntan ni se proponen.
+
+### Controller
+
+Mínimo: recibe, llama al service y responde. Sin mappers, repositories, `@Transactional`, `try` ni lógica.
+
+| Método | Ruta | Responde |
+|---|---|---|
+| `getAll` | `GET /api/<plural>` | 200. Pasa el `Pageable` por `Paginacion.ordenar` |
+| `getById` | `GET /api/<plural>/{id}` | 200 |
+| `create` | `POST /api/<plural>` | 201, con la ruta del registro en `Location` |
+| `update` | `PUT /api/<plural>/{id}` | 200 |
+| `delete` | `DELETE /api/<plural>/{id}` | 204 |
+
+### Archivo .http
+
+`docs/api/<plural>.http`, desde la raíz del repo git, con la forma de `ejemplo/reservas.http`: una petición por endpoint y una con datos inválidos. Sin dueño, no lleva el header del usuario.
 
 ## Paso 5: comprobar
 

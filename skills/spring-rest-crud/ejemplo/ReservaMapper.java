@@ -8,7 +8,7 @@ import com.empresa.proyecto.usuario.Usuario;
 import org.springframework.stereotype.Component;
 
 @Component
-public class ReservaMapper {
+class ReservaMapper {
 
     public Reserva toEntity(ReservaRequest request, Sala sala, Usuario usuario) {
         Reserva reserva = new Reserva();
