@@ -7,8 +7,8 @@ escenario="${1:?falta el escenario}"; destino="${2:?falta la carpeta de destino}
 persona=src/main/java/com/empresa/proyecto/model/Persona.java
 
 case "$escenario" in
-  gradle|sin-validation|boot-3-5|completo) variante=$escenario ;;
-  git-sucio|entidad-existente)             variante=con-persona ;;
+  gradle|sin-validation|boot-3-5|completo|niveles) variante=$escenario ;;
+  git-sucio|entidad-existente|reescribir)             variante=con-persona ;;
   sin-usuario|incompleto|incoherente|primera-entidad) variante= ;;
   *) echo "Escenario desconocido: $escenario" >&2; exit 2 ;;
 esac

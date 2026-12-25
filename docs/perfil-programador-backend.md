@@ -110,20 +110,53 @@
 
 ## DTOs y mappers
 
-- Los DTOs son **records** de Java.
+- Los DTOs son **records** de Java, en el subpaquete `dto`.
+- El dueño no aparece en ningún DTO. El `id` va solo en la respuesta; en la modificación viaja en la URL.
+- El listado y el detalle usan el mismo `Response`.
+- Los enums viajan con su nombre (`"INGRESO"`) y las fechas en formato ISO.
 - Los DTOs de entrada son:
-  - `<Entidad>CreateRequest` y `<Entidad>UpdateRequest`, si el alta y la modificación difieren.
-  - `<Entidad>Request`, si son iguales.
+  - `<Entidad>Request`, si todos los atributos se pueden modificar.
+  - `<Entidad>CreateRequest` y `<Entidad>UpdateRequest`, si alguno no se modifica después del alta.
+- **Los textos se limpian** en el record de entrada, con `Textos.limpiar`: sin espacios en las puntas, y un texto vacío pasa a `null`.
+- Los números declaran su signo: mayor que cero, cero o más, o cualquiera.
 - El DTO de salida es `<Entidad>Response`.
 - Las entidades nunca salen por la API.
-- Los mappers se escriben a mano, uno por funcionalidad.
+- Los mappers se escriben a mano, uno por funcionalidad. Reciben las relaciones ya buscadas por el service; no acceden a la base.
 - **Cada mapper tiene un test** que verifica que se copian todos los campos.
+
+### Relaciones en la respuesta
+
+Por cada relación se aplica la primera fila que coincida:
+
+| # | Cómo está en la entidad | En el JSON |
+|---|---|---|
+| 1 | `@Embedded`, o `@OneToMany` / `@OneToOne` con `orphanRemoval = true` | Anidado completo, y adentro se aplica esta misma tabla |
+| 2 | `@ManyToOne` | `ReferenciaResponse(id, nombre)`, un único record en `shared` |
+| 3 | `@OneToMany` sin `orphanRemoval` | No va: se pide en su propio endpoint |
+
+- Al crear la relación se decide con una pregunta: **si borro el padre, ¿el hijo tiene que borrarse también?** Si la respuesta es sí, lleva `orphanRemoval = true`.
+- Los niveles superiores (Localidad → Provincia → País) van **al lado**, no adentro: `localidad`, `provincia`, `pais`.
+- Por defecto se muestra solo el primer nivel. Mostrar más es una decisión de cada entidad.
+- El `nombre` sale del atributo `nombre` del destino. Si no lo tiene, se define cuál lo representa.
+- Si dos relaciones producen el mismo campo, el nivel superior lleva adelante el nombre de la relación: `origenProvincia`, `destinoProvincia`.
+- El `@EntityGraph` del listado trae la cadena que se muestra: `"localidad.provincia.pais"`.
+
+### Relaciones en la entrada
+
+- El request lleva solo el id de la relación directa: `localidadId`. Los niveles superiores se deducen.
 
 ## Validaciones (tres niveles)
 
 1. **DTO de entrada:** formato del dato (obligatorio, largo, patrón), con Bean Validation y `@Valid` en el controller. Responde 400 con el error de cada campo.
 2. **Entidad o service:** reglas de negocio que se cumplen siempre (por ejemplo, "fecha de fin posterior a la de inicio").
 3. **Base de datos:** NOT NULL, UNIQUE, FK y CHECK, como última red.
+
+Los mensajes van **siempre en español**, sin importar el idioma del navegador:
+
+```properties
+spring.web.locale=es
+spring.web.locale-resolver=fixed
+```
 
 ## Respuestas de la API
 
@@ -173,6 +206,7 @@
 - `GlobalExceptionHandler` con `@RestControllerAdvice`, en `shared/error`.
 - Traduce cada excepción a un `ProblemDetail`:
   - `MethodArgumentNotValidException` → 400, con el campo `errors` y el detalle de cada campo.
+  - `HttpMessageNotReadableException` → 400. Ocurre antes de validar, por ejemplo con `"fecha": "hola"` o un valor que no existe en el enum.
   - Las tres excepciones propias → su código, según la tabla.
   - `DataIntegrityViolationException` no traducida en el service → 409, con un mensaje genérico.
   - `Exception` → 500, con un mensaje neutro. Nunca se devuelve el stack trace; el detalle se registra en el log.
