@@ -212,7 +212,7 @@ case "$escenario" in
   regla)
     if mirar evento/Evento.java; then entidad Evento; fi
     mapper evento Evento; controlador evento Evento eventos; servicio evento Evento
-    codigo="$(cat "$raiz"/evento/*.java 2>/dev/null | tr '\n' ' ' | tr -s ' ')"
+    codigo="$(cat "$raiz"/evento/*.java "$raiz"/evento/dto/*.java 2>/dev/null | tr '\n' ' ' | tr -s ' ')"
     si "mensaje propio en nombre" '@NotBlank\(message = "Poné un nombre\."\)'
     if [ "$(contar 'message = ')" -eq 1 ]; then ok "un solo mensaje propio"; else falla "un solo mensaje propio"; fi
     si "regla con campo" 'ReglaNegocioException\( ?"fin"'

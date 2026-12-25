@@ -12,7 +12,21 @@ Skills para Claude Code.
 
 | Skill | Estado |
 |---|---|
-| `spring-rest-crud` | CRUD completo. Hasta el service, probado. Controller escrito, **sin probar con agentes** |
+| `spring-rest-crud` | CRUD completo, de la tabla a los endpoints. Probada con 17 escenarios |
+
+## Instalación
+
+```bash
+git clone https://github.com/ahumadamob/claude-skills ~/Projects/claude-skills
+mkdir -p ~/.claude/skills
+ln -s ~/Projects/claude-skills/skills/spring-rest-crud ~/.claude/skills/spring-rest-crud
+```
+
+Con el enlace, un `git pull` actualiza la skill. Se usa desde la carpeta de un proyecto Spring Boot:
+
+```
+/spring-rest-crud Creá la entidad Tortuga con nombre y especie, los dos String.
+```
 
 ## Forma de trabajo
 
