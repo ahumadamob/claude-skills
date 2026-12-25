@@ -82,6 +82,7 @@
   - La PK se llama siempre `id`.
   - Las FK se llaman `<tabla>_id` (por ejemplo, `persona_id`).
 - `equals` y `hashCode` se definen una sola vez, en `BaseEntity`.
+- El dueño (`usuario_id`) lleva `updatable = false`: un registro nunca cambia de dueño.
 - Los atributos son privados, con getter y setter escritos a mano. **No se usa Lombok.**
 - No se escriben constructores: el compilador agrega el vacío que exige JPA. Si se agrega uno con parámetros, hay que escribir también el vacío, como `protected`.
 - No se escribe `toString`: podría disparar cargas lazy.
@@ -89,6 +90,16 @@
   - Sin fecha de creación: si hace falta, se obtiene del UUIDv7 con `uuid_extract_timestamp(id)`.
   - Sin fecha de modificación: se agrega solo cuando exista un uso concreto.
   - Sin `@Version`. Ante ediciones simultáneas, **el último que guarda gana**.
+
+## Repositories
+
+- Extienden `Repository`, **no** `JpaRepository`, y declaran solo los métodos permitidos. Así no existe un `findAll()` o `findById()` que se saltee el filtro por usuario: usarlo no compila.
+- En las entidades con dueño, toda búsqueda recibe el `usuarioId`: `findByIdAndUsuarioId`, `findByUsuarioId`.
+- Los listados devuelven siempre `Page`, con `@EntityGraph` para las relaciones, salvo el dueño. Evita una consulta extra por cada fila.
+- Por cada atributo único hay dos `exists`: uno para el alta y otro para la modificación, que excluye al propio registro (`AndIdNot`).
+- Los únicos de texto no distinguen mayúsculas (`IgnoreCase`): "Comida" y "comida" son el mismo nombre. El UNIQUE de la base sí las distingue; se ajusta al pasar a Flyway.
+- Sin `deleteById`: el service busca con el filtro y después borra.
+- Los filtros de búsqueda se agregan solo cuando una pantalla los necesita. Si son varios y opcionales, con `Specification`.
 
 ## Borrado
 
@@ -172,7 +183,7 @@
 - **Cada usuario ve solo lo suyo**, en las entidades con dueño.
 - El usuario actual se obtiene **solo** del componente `UsuarioActual`, en `shared`. Por ahora lo lee del header `X-Usuario-Id`, y el frontend tiene un selector de usuario.
 - El usuario **nunca** viaja en la URL: nada de `/usuarios/{id}/categorias`.
-- Los services filtran siempre por el usuario actual (por ejemplo, `findByIdAndUsuario`).
+- Los services filtran siempre por el usuario actual (por ejemplo, `findByIdAndUsuarioId`).
 - Pedir un registro de otro usuario responde **404**, no 403, para no revelar que existe.
 - En las entidades con dueño, las restricciones UNIQUE son por usuario: `UNIQUE(usuario_id, nombre)`.
 - ⚠️ El header se puede falsificar trivialmente y **no sirve para producción**. Cuando llegue Spring Security, se cambia solo `UsuarioActual`; los services no cambian.

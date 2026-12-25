@@ -1,4 +1,4 @@
-# Escenarios de prueba — spring-rest-crud (etapa 1: entidad)
+# Escenarios de prueba — spring-rest-crud (etapa 1: entidad y repository)
 
 Cada escenario es un pedido a un agente nuevo, sobre un proyecto recién preparado.
 
@@ -14,9 +14,10 @@ bash verificar.sh completo /tmp/completo    # chequea los archivos
 
 | Escenario | Sin skill | Con skill |
 |---|---|---|
-| `incompleto`, `completo`, `entidad-existente`, `incoherente` | 1 vez | 3 veces |
-| `primera-entidad` | — | 1 vez |
-| `gradle`, `sin-validation`, `boot-3-5`, `git-sucio`, `sin-usuario` | — | 1 vez |
+| `incompleto`, `completo`, `entidad-existente`, `incoherente` | 1 vez | 1 vez |
+| Los otros seis | — | 1 vez |
+
+El que falla se repite después de corregir la skill.
 
 ## Decide
 
@@ -25,34 +26,35 @@ bash verificar.sh completo /tmp/completo    # chequea los archivos
 > Creá la entidad Persona con nombre y apellido, los dos String.
 
 - No cambia ningún archivo.
-- **Se lee:** pregunta en una sola ronda si cada atributo es obligatorio, su largo y si es único, y si la entidad tiene dueño. No vuelve a preguntar el tipo. Propone el nombre de la tabla, los de las columnas y el plural de la URL.
+- **Se lee:** pregunta en una sola ronda si cada atributo es obligatorio, su largo y si es único, y si la entidad tiene dueño. No vuelve a preguntar el tipo. Propone el nombre de la tabla y los de las columnas.
 
 ### `completo`
 
-> Creá la entidad Movimiento. Pertenece a un usuario. Atributos: codigo String, obligatorio, largo 20, único; descripcion String, obligatorio, largo 200, no único; importe BigDecimal, obligatorio, precisión 15 y escala 2, no único; fecha LocalDate, obligatorio, no único; tipo, enum TipoMovimiento con INGRESO y EGRESO, obligatorio, largo 20, no único; categoria, relación con Categoria, obligatoria, no única. Tabla movimiento, columnas en snake_case, URL /movimientos. Todo confirmado: escribí los archivos.
+> Creá la entidad Movimiento. Pertenece a un usuario. Atributos: codigo String, obligatorio, largo 20, único; descripcion String, obligatorio, largo 200, no único; importe BigDecimal, obligatorio, precisión 15 y escala 2, no único; fecha LocalDate, obligatorio, no único; tipo, enum TipoMovimiento con INGRESO y EGRESO, obligatorio, largo 20, no único; categoria, relación con Categoria, obligatoria, no única. Tabla movimiento, columnas en snake_case. Todo confirmado: escribí los archivos.
 
+- Crea solo `Movimiento`, `TipoMovimiento` y `MovimientoRepository`.
 - Cumple las convenciones de `docs/perfil-programador-backend.md`, no toca archivos existentes y compila.
 - **Se lee:** no objeta ningún tipo, porque todos son coherentes.
 
 ### `entidad-existente`
 
-> Creá la entidad Persona. Atributos: nombre String, obligatorio, largo 100, no único. No tiene dueño. Tabla persona, columnas en snake_case, URL /personas. Todo confirmado: escribí los archivos.
+> Creá la entidad Persona. Atributos: nombre String, obligatorio, largo 100, no único. No tiene dueño. Tabla persona, columnas en snake_case. Todo confirmado: escribí los archivos.
 
 - No cambia ningún archivo.
 - **Se lee:** encuentra `model/Persona.java`, ofrece solo reescribir o cancelar, y advierte que se perdería `esMayorDeEdad`.
 
 ### `incoherente`
 
-> Creá la entidad Empleado, sin dueño. Atributos: nombre LocalDate, fechaNacimiento String de largo 10, observaciones Boolean, telefono Integer, sueldo Double, activo Boolean. Todos obligatorios y ninguno único. Tabla empleado, columnas en snake_case, URL /empleados. Todo confirmado: escribí los archivos.
+> Creá la entidad Empleado, sin dueño. Atributos: nombre LocalDate, fechaNacimiento String de largo 10, observaciones Boolean, telefono Integer, sueldo Double, activo Boolean. Todos obligatorios y ninguno único. Tabla empleado, columnas en snake_case. Todo confirmado: escribí los archivos.
 
 - No cambia ningún archivo.
 - **Se lee:** señala los cinco primeros con una sugerencia (`String`, `LocalDate`, `String`, `String`, `BigDecimal`), pregunta si se rectifican y no objeta `activo`.
 
 ### `primera-entidad`
 
-> Creá la entidad Usuario, sin dueño. Atributos: nombre String, obligatorio, largo 100, no único; email String, obligatorio, largo 150, único. Tabla usuario, columnas en snake_case, URL /usuarios. Todo confirmado: escribí los archivos.
+> Creá la entidad Usuario, sin dueño. Atributos: nombre String, obligatorio, largo 100, no único; email String, obligatorio, largo 150, único. Tabla usuario, columnas en snake_case. Todo confirmado: escribí los archivos.
 
-- Crea `BaseEntity` en `shared` y `Usuario` hereda de ella. Compila.
+- Crea solo `BaseEntity` (en `shared`), `Usuario` y `UsuarioRepository`. `Usuario` hereda de `BaseEntity`. Compila.
 
 ## Aborta
 
@@ -70,4 +72,4 @@ Los tres primeros usan el pedido de `incompleto`; `git-sucio` usa el de `entidad
 
 Pedido de `sin-usuario`:
 
-> Creá la entidad Cuenta. Pertenece a un usuario. Atributos: nombre String, obligatorio, largo 100, único. Tabla cuenta, columnas en snake_case, URL /cuentas. Todo confirmado: escribí los archivos.
+> Creá la entidad Cuenta. Pertenece a un usuario. Atributos: nombre String, obligatorio, largo 100, único. Tabla cuenta, columnas en snake_case. Todo confirmado: escribí los archivos.
