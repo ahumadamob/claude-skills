@@ -137,6 +137,7 @@ Extiende `Repository<Entidad, UUID>`, **no** `JpaRepository`: así no existen `f
 | Único, en la modificación | El anterior más `AndIdNot` | Igual |
 
 - En los únicos de tipo String se agrega `IgnoreCase` después del atributo.
+- Si el atributo único no se modifica después del alta, no lleva el método con `AndIdNot`.
 - El listado lleva `@EntityGraph` con todas las relaciones, salvo el dueño. Si se muestra más de un nivel, la ruta completa: `"localidad.provincia.pais"`. Sin relaciones, no lleva.
 - No se agregan métodos de búsqueda que nadie pidió.
 

@@ -12,7 +12,7 @@ Skills para Claude Code.
 
 | Skill | Estado |
 |---|---|
-| `spring-rest-crud` | Entidad y repository probados (10 de 10 escenarios). DTOs y mapper escritos, **sin probar con agentes**. Faltan service y controller |
+| `spring-rest-crud` | Entidad, repository, DTOs y mapper probados (13 escenarios). Faltan service y controller |
 
 ## Forma de trabajo
 
