@@ -119,6 +119,27 @@
 - Los mappers se escriben a mano, uno por funcionalidad.
 - **Cada mapper tiene un test** que verifica que se copian todos los campos.
 
+### Relaciones en la respuesta
+
+Por cada relación se aplica la primera fila que coincida:
+
+| # | Cómo está en la entidad | En el JSON |
+|---|---|---|
+| 1 | `@Embedded`, o `@OneToMany` / `@OneToOne` con `orphanRemoval = true` | Anidado completo, y adentro se aplica esta misma tabla |
+| 2 | `@ManyToOne` | `ReferenciaResponse(id, nombre)`, un único record en `shared` |
+| 3 | `@OneToMany` sin `orphanRemoval` | No va: se pide en su propio endpoint |
+
+- Al crear la relación se decide con una pregunta: **si borro el padre, ¿el hijo tiene que borrarse también?** Si la respuesta es sí, lleva `orphanRemoval = true`.
+- Los niveles superiores (Localidad → Provincia → País) van **al lado**, no adentro: `localidad`, `provincia`, `pais`.
+- Por defecto se muestra solo el primer nivel. Mostrar más es una decisión de cada entidad.
+- El `nombre` sale del atributo `nombre` del destino. Si no lo tiene, se define cuál lo representa.
+- Si dos relaciones producen el mismo campo, el nivel superior lleva adelante el nombre de la relación: `origenProvincia`, `destinoProvincia`.
+- El `@EntityGraph` del listado trae la cadena que se muestra: `"localidad.provincia.pais"`.
+
+### Relaciones en la entrada
+
+- El request lleva solo el id de la relación directa: `localidadId`. Los niveles superiores se deducen.
+
 ## Validaciones (tres niveles)
 
 1. **DTO de entrada:** formato del dato (obligatorio, largo, patrón), con Bean Validation y `@Valid` en el controller. Responde 400 con el error de cada campo.
