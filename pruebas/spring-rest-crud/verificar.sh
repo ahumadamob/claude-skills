@@ -49,7 +49,7 @@ compila() {
 
 echo "== $escenario"
 case "$escenario" in
-  gradle|sin-validation|boot-3-2|git-sucio|sin-usuario|incompleto|entidad-existente|incoherente)
+  gradle|sin-validation|boot-3-5|git-sucio|sin-usuario|incompleto|entidad-existente|incoherente)
     sin_cambios ;;
   completo)
     f="$raiz/movimiento/Movimiento.java"

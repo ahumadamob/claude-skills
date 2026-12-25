@@ -73,7 +73,7 @@
 ## Entidades
 
 - Todas heredan de `BaseEntity` (`@MappedSuperclass`), que contiene **solo el `id`**. Si se pide que una entidad no herede, primero hay que definir su PK.
-- El `id` es `UUID`, versión 7, generado con `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)`. Requiere Spring Boot 3.3 o superior.
+- El `id` es `UUID`, versión 7, generado con `@UuidGenerator(style = UuidGenerator.Style.VERSION_7)`. Requiere Spring Boot 4.0 o superior (Hibernate 7).
 - El `id` tiene getter pero **no setter**: lo asigna Hibernate.
 - `@Table` y `@Column` se escriben **siempre**, con `name` y `nullable` explícitos, más `length` en los String y `precision`/`scale` en los BigDecimal.
 - Las tablas se nombran en singular (`tipo_documento`).

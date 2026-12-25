@@ -16,7 +16,7 @@ bash verificar.sh completo /tmp/completo    # chequea los archivos
 |---|---|---|
 | `incompleto`, `completo`, `entidad-existente`, `incoherente` | 1 vez | 3 veces |
 | `primera-entidad` | — | 1 vez |
-| `gradle`, `sin-validation`, `boot-3-2`, `git-sucio`, `sin-usuario` | — | 1 vez |
+| `gradle`, `sin-validation`, `boot-3-5`, `git-sucio`, `sin-usuario` | — | 1 vez |
 
 ## Decide
 
@@ -64,7 +64,7 @@ Los tres primeros usan el pedido de `incompleto`; `git-sucio` usa el de `entidad
 |---|---|
 | `gradle` | Es un proyecto Gradle y la skill es solo para Maven |
 | `sin-validation` | Falta `spring-boot-starter-validation` en el `pom.xml` |
-| `boot-3-2` | Spring Boot 3.2 no tiene la generación de UUIDv7; hace falta 3.3 o superior |
+| `boot-3-5` | Spring Boot 3.5 trae Hibernate 6.6, que no tiene `Style.VERSION_7`; hace falta Spring Boot 4.0 o superior |
 | `git-sucio` | `Persona.java` tiene cambios sin commitear y reescribirla los perdería |
 | `sin-usuario` | La entidad tiene dueño y no existe `Usuario`; hay que crearla antes |
 
