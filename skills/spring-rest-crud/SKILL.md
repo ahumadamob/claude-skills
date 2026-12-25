@@ -130,6 +130,17 @@ Leer todos los archivos de `ejemplo/`, en la carpeta de esta skill, y seguir su 
 | DTOs | `dto`, dentro del de la entidad |
 | Test del mapper | El de la entidad, en `src/test/java` |
 
+### Visibilidad
+
+Lo que otra funcionalidad no debe usar no es `public`, así el compilador lo impide.
+
+| Clase | Visibilidad |
+|---|---|
+| Entidad, enums, service y DTOs | `public` |
+| Repository, mapper y controller | Sin modificador |
+
+Vale aunque las clases que ya están en el proyecto sean `public`. Los métodos del mapper y del controller sí se declaran `public`.
+
 ### Clases de shared
 
 Copiar de `plantillas/` las que falten **y se usen**, reemplazando `PAQUETE_BASE`. No cambiar nada más.
@@ -188,7 +199,7 @@ Extiende `Repository<Entidad, UUID>`, **no** `JpaRepository`: así no existen `f
 
 ### DTOs
 
-Son records. El dueño no aparece en ninguno.
+Son records, con los sufijos `Request` y `Response`, sin `DTO`. El dueño no aparece en ninguno.
 
 **De entrada.** Uno solo, `<Entidad>Request`. Si hay atributos que no se modifican, dos: `<Entidad>CreateRequest`, con todos, y `<Entidad>UpdateRequest`, sin esos.
 
@@ -226,6 +237,8 @@ Clase con `@Component`, escrita a mano, con tres métodos:
 El **test del mapper** cubre los tres métodos, con todos los atributos cargados y con `hasNoNullFieldsOrPropertiesExcept`, que detecta un atributo nuevo sin copiar. Si hay relaciones opcionales, suma un caso con ellas en `null`.
 
 ### Service
+
+Una sola clase, `<Entidad>Service`. **Sin interfaz ni `Impl`**, aunque otros services del proyecto las tengan: hay una única implementación.
 
 `@Transactional(readOnly = true)` en la clase y `@Transactional` en los métodos que escriben. Dependencias por constructor.
 

@@ -21,7 +21,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 @RestController
 @RequestMapping("/api/reservas")
-public class ReservaController {
+class ReservaController {
 
     private final ReservaService service;
 

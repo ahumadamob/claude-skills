@@ -41,6 +41,7 @@ entidad() { # nombre de la clase, ya cargada en $codigo
   done
 }
 repositorio() { # nombre de la entidad, ya cargado en $codigo
+  no "repository sin public" "public interface"
   si "extiende Repository, no JpaRepository" "extends Repository<$1, ?UUID>"
   no "sin deleteById" "deleteById"
   si "save, delete y flush" "save\(.*delete\(.*flush\("
@@ -50,12 +51,14 @@ mirar() { # carga un archivo, o falla si no existe
 }
 mapper() { # carpeta y nombre de la entidad
   mirar "$1/$2Mapper.java" || return
+  no "mapper sin public" "public class"
   si "mapper con @Component" "@Component"
   si "mapper con los tres métodos" "toEntity\(.*updateEntity\(.*toResponse\("
   no "mapper sin acceso a la base" "Repository|Service|EntityManager"
 }
 servicio() { # carpeta y nombre de la entidad
   mirar "$1/$2Service.java" || return
+  si "service público, sin interfaz" "public class $2Service \\{"
   si "service de solo lectura por defecto" "@Service @Transactional\(readOnly = true\)|@Transactional\(readOnly = true\) @Service"
   for m in 'create' 'update' 'delete'; do si "$m con @Transactional" "@Transactional public [A-Za-z]+ $m\("; done
   si "getAll, getById y findEntity" "PageResponse<$2Response> getAll\(Pageable.*$2Response getById\(UUID.*Optional<$2> findEntity\(UUID"
@@ -73,6 +76,7 @@ integracion() { # corre el test de integración en una copia del proyecto
 controlador() { # carpeta, entidad y plural de la ruta
   local propiedades=src/main/resources/application.properties
   mirar "$1/$2Controller.java" || return
+  no "controller sin public" "public class"
   si "ruta /api/$3" "@RequestMapping\\(\"/api/$3\"\\)"
   si "listado con orden completo" "Paginacion\\.ordenar\\(pageable\\)"
   si "alta con 201 y Location" "ResponseEntity\\.created\\("

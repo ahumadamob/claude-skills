@@ -29,7 +29,8 @@
 
 - `shared` contiene solo lo que usan varias funcionalidades.
 - Lo que una funcionalidad expone a las demás son su **service** y su **entidad**; la entidad se expone porque la necesitan las relaciones de JPA.
-- El repository, el mapper y los DTOs son **internos**: otra funcionalidad nunca los importa.
+- El repository, el mapper, el controller y los DTOs son **internos**: otra funcionalidad nunca los importa.
+- La visibilidad lo hace cumplir: el repository, el mapper y el controller no llevan `public`, y usarlos desde otro paquete no compila. Los DTOs sí lo llevan, porque están en el subpaquete `dto`.
 - Un CRUD nuevo se arma copiando la estructura de uno existente.
 
 ## Idioma de los nombres
@@ -47,6 +48,8 @@
 - `POST` responde 201 con `Location`; `DELETE`, 204; el resto, 200. La modificación es con `PUT` y lleva el registro completo.
 
 ## Services
+
+- **Sin interfaz ni `Impl`.** Con una sola implementación, la interfaz es un archivo más que no aporta nada: Spring y Mockito trabajan directo con la clase. Se agrega solo cuando haya dos implementaciones reales, por ejemplo un `Notificador` por email y otro por WhatsApp.
 
 - **Toda** la lógica de negocio va en el service, incluso en los CRUD simples, aunque ahí el service quede casi trivial.
 - Los métodos que usa el controller reciben DTOs de entrada y devuelven DTOs de salida.
@@ -118,7 +121,7 @@
 
 ## DTOs y mappers
 
-- Los DTOs son **records** de Java, en el subpaquete `dto`.
+- Los DTOs son **records** de Java, en el subpaquete `dto`. Se llaman `Request` y `Response`: el nombre dice si entran o salen, y el paquete ya dice que son DTOs.
 - El dueño no aparece en ningún DTO. El `id` va solo en la respuesta; en la modificación viaja en la URL.
 - El listado y el detalle usan el mismo `Response`.
 - Los enums viajan con su nombre (`"INGRESO"`) y las fechas en formato ISO.
