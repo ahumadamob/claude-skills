@@ -39,6 +39,17 @@ entidad() { # nombre de la clase, ya cargada en $codigo
     then falla "getter y setter de $a"; fi
   done
 }
+repositorio() { # nombre de la entidad, ya cargado en $codigo
+  si "extiende Repository, no JpaRepository" "extends Repository<$1, ?UUID>"
+  no "sin deleteById" "deleteById"
+  si "save, delete y flush" "save\(.*delete\(.*flush\("
+}
+nuevos() { # únicos archivos que podían aparecer
+  local hay esperado
+  hay=$(diff "$proyecto.huella" <(bash "$aqui/huella.sh" "$proyecto") | sed -n 's#^> .*/proyecto/##p' | sort | tr '\n' ' ')
+  esperado=$(printf '%s\n' "$@" | sort | tr '\n' ' ')
+  if [ "$hay" = "$esperado" ]; then ok "creó solo los archivos esperados"; else falla "archivos: $hay"; fi
+}
 compila() {
   local salida
   if salida=$(cd "$proyecto" && mvn -q -B compile 2>&1); then ok "compila"
@@ -65,7 +76,18 @@ case "$escenario" in
       si "código único por usuario" 'columnNames = \{ ?"(usuario_id", "codigo|codigo", "usuario_id)"'
       no "código no es único global" "unique = true"
       no "sin @OneToMany" "@OneToMany"
+      si "el dueño no se puede cambiar" '"usuario_id"[^)]*updatable = false'
     fi
+    f="$raiz/movimiento/MovimientoRepository.java"
+    if [ ! -f "$f" ]; then falla "existe MovimientoRepository.java"; else
+      cargar "$f"; repositorio Movimiento
+      no "sin búsquedas sin filtro" "findAll|findById\("
+      si "busca por id y usuario" "Optional<Movimiento> findByIdAndUsuarioId\("
+      si "lista por usuario, paginado y con categoria" 'attributePaths = \{? ?"categoria" ?\}?\) Page<Movimiento> findByUsuarioId\('
+      si "único en el alta" "existsByUsuarioIdAndCodigoIgnoreCase\("
+      si "único en la modificación" "existsByUsuarioIdAndCodigoIgnoreCaseAndIdNot\("
+    fi
+    nuevos movimiento/{Movimiento,MovimientoRepository,TipoMovimiento}.java
     existentes_intactos; compila ;;
   primera-entidad)
     b="$raiz/shared/BaseEntity.java"; u="$raiz/usuario/Usuario.java"
@@ -80,6 +102,15 @@ case "$escenario" in
       cargar "$u"; entidad Usuario
       si "email único" 'unique = true|columnNames = \{? ?"email"'
     fi
+    f="$raiz/usuario/UsuarioRepository.java"
+    if [ ! -f "$f" ]; then falla "existe UsuarioRepository.java"; else
+      cargar "$f"; repositorio Usuario
+      si "busca por id" "Optional<Usuario> findById\("
+      si "lista paginado" "Page<Usuario> findAll\(Pageable"
+      si "único en el alta" "existsByEmailIgnoreCase\("
+      si "único en la modificación" "existsByEmailIgnoreCaseAndIdNot\("
+    fi
+    nuevos shared/BaseEntity.java usuario/{Usuario,UsuarioRepository}.java
     existentes_intactos; compila ;;
   *) echo "Escenario desconocido" >&2; exit 2 ;;
 esac
