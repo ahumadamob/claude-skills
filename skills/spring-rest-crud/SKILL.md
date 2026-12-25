@@ -1,15 +1,15 @@
 ---
 name: spring-rest-crud
-description: Usar cuando se pida crear una entidad JPA, su repository, sus DTOs, su mapper o un CRUD nuevo en un proyecto Spring Boot con Maven. No usar para agregar o modificar atributos de una entidad que ya existe.
+description: Usar cuando se pida crear una entidad JPA, su repository, sus DTOs, su mapper, su service o un CRUD nuevo en un proyecto Spring Boot con Maven. No usar para agregar o modificar atributos de una entidad que ya existe.
 ---
 
 # spring-rest-crud
 
-Crea una entidad JPA, su repository, sus DTOs y su mapper con las convenciones de Mario.
+Crea una entidad JPA, su repository, sus DTOs, su mapper y su service con las convenciones de Mario.
 
 **Principio:** primero la ficha completa, después el código. No se escribe ni se modifica ningún archivo hasta llegar al paso 4.
 
-**Alcance actual:** entidad, repository, DTOs, mapper y su test, más los enums y las clases de `shared` que falten. Service y controller todavía no forman parte de la skill. Si el pedido los incluye, decirlo en la respuesta final.
+**Alcance actual:** entidad, repository, DTOs, mapper y su test, y service, más los enums y las clases de `shared` que falten. El controller y el manejo global de errores todavía no forman parte de la skill. Si el pedido los incluye, decirlo en la respuesta final.
 
 ## Paso 1: verificar el proyecto
 
@@ -21,12 +21,12 @@ Revisar en este orden. Si algo no se cumple, **abortar**: explicar qué falla, d
 | Es Spring Boot 4.0 o superior | Versión del parent o del BOM en el `pom.xml`. Las 3.x traen Hibernate 6, que no tiene `UuidGenerator.Style.VERSION_7` |
 | Tiene las dependencias | `spring-boot-starter-data-jpa`, `spring-boot-starter-validation` y una de estas dos: `spring-boot-starter-webmvc` o `spring-boot-starter-web`. Para los tests, `spring-boot-starter-test` o `spring-boot-starter-webmvc-test` |
 | Tiene clase principal | Una clase con `@SpringBootApplication`. Su paquete es el **paquete base** |
-| Existe `Usuario` | Solo si la entidad tiene dueño: una clase `Usuario` con `@Entity` |
-| Existen las entidades relacionadas | Solo si hay relaciones: cada una es una clase con `@Entity` |
+| Existe `Usuario` | Solo si la entidad tiene dueño: una clase `Usuario` con `@Entity` y un `UsuarioService` con `findEntity` |
+| Existen las entidades relacionadas | Solo si hay relaciones: cada una tiene su `@Entity` y su `<Entidad>Service` con `findEntity`. Si falta, el usuario tiene que crear antes ese CRUD |
 
 ## Paso 2: buscar si la entidad ya existe
 
-Buscar en **todo** el proyecto, no solo en el paquete esperado, una clase con ese nombre y `@Entity`, y también `<Entidad>Repository`, `<Entidad>Mapper` y sus DTOs.
+Buscar en **todo** el proyecto, no solo en el paquete esperado, una clase con ese nombre y `@Entity`, y también `<Entidad>Repository`, `<Entidad>Mapper`, `<Entidad>Service` y sus DTOs.
 
 Si existe alguno, frenar y preguntar, con dos opciones: **reescribir** o **cancelar**. Mostrar dónde está y qué se pierde al reescribir: atributos y métodos. Si el usuario quiere agregar o cambiar atributos, responder que esta skill no lo hace.
 
@@ -104,13 +104,22 @@ Leer todos los archivos de `ejemplo/`, en la carpeta de esta skill, y seguir su 
 
 | Archivo | Paquete |
 |---|---|
-| Entidad, enums, repository y mapper | El de la entidad |
+| Entidad, enums, repository, mapper y service | El de la entidad |
 | DTOs | `dto`, dentro del de la entidad |
 | Test del mapper | El de la entidad, en `src/test/java` |
 
 ### Clases de shared
 
-`BaseEntity`, `Textos` y `ReferenciaResponse`: copiar de `plantillas/` a `<paquete-base>.shared` las que falten y se usen, reemplazando `PAQUETE_BASE`. No cambiar nada más.
+Copiar de `plantillas/` las que falten **y se usen**, reemplazando `PAQUETE_BASE`. No cambiar nada más.
+
+| Clase | Paquete |
+|---|---|
+| `BaseEntity`, `Textos`, `ReferenciaResponse`, `PageResponse`, `UsuarioActual` | `<paquete-base>.shared` |
+| `NoEncontradoException`, `ConflictoException`, `ReglaNegocioException` | `<paquete-base>.shared.error` |
+
+### Idioma de los nombres
+
+Los métodos que se repiten igual en todas las entidades van en inglés, como en el ejemplo. Todo lo que habla del negocio va en español: clases, atributos y métodos con reglas (`cerrarPeriodo`).
 
 ### Entidad
 
@@ -169,18 +178,38 @@ Clase con `@Component`, escrita a mano, con tres métodos:
 
 | Método | Qué hace |
 |---|---|
-| `aEntidad(request, relaciones..., usuario)` | Crea la entidad. Sin dueño, no lleva `usuario` |
-| `actualizar(entidad, request, relaciones...)` | Copia lo que se puede modificar. No toca el dueño |
-| `aResponse(entidad)` | Arma la respuesta |
+| `toEntity(request, relaciones..., usuario)` | Crea la entidad. Sin dueño, no lleva `usuario` |
+| `updateEntity(entidad, request, relaciones...)` | Copia lo que se puede modificar. No toca el dueño |
+| `toResponse(entidad)` | Arma la respuesta |
 
 - Recibe las relaciones ya buscadas, como entidades. No usa repositories ni services.
-- Con un solo request, `aEntidad` llama a `actualizar` para no repetir la copia.
-- Si una relación es opcional, `aResponse` controla el `null` antes de leerla, en cada nivel que pueda faltar.
+- Con un solo request, `toEntity` llama a `updateEntity` para no repetir la copia.
+- Si una relación es opcional, `toResponse` controla el `null` antes de leerla, en cada nivel que pueda faltar.
 
 El **test del mapper** cubre los tres métodos, con todos los atributos cargados y con `hasNoNullFieldsOrPropertiesExcept`, que detecta un atributo nuevo sin copiar. Si hay relaciones opcionales, suma un caso con ellas en `null`.
 
+### Service
+
+`@Transactional(readOnly = true)` en la clase y `@Transactional` en los métodos que escriben. Dependencias por constructor.
+
+| Método | Qué hace |
+|---|---|
+| `getAll(pageable)` | Devuelve `PageResponse<...Response>` |
+| `getById(id)` | Si no existe o es de otro usuario, `NoEncontradoException` |
+| `create(request)` | Controla los únicos, busca las relaciones y guarda |
+| `update(id, request)` | Busca la entidad, controla los únicos y aplica el mapper. No llama a `save` |
+| `delete(id)` | Borra, fuerza `flush` y convierte `DataIntegrityViolationException` en `ConflictoException` |
+| `findEntity(id)` | Devuelve `Optional` de la entidad. Es para otros services |
+
+- El usuario sale siempre de `UsuarioActual`. Nunca es un parámetro. Sin dueño, el service no usa `UsuarioActual` ni `UsuarioService`.
+- A otra funcionalidad se accede solo por su service, con `findEntity`. Nunca por su repository.
+- Único repetido: `ConflictoException` con el nombre del campo. Si el atributo único es opcional, se controla solo cuando viene cargado.
+- Relación que no existe: `ReglaNegocioException` con el nombre del campo del request (`"salaId"`). Si la relación es opcional y viene en `null`, no se busca.
+- Los mensajes de las excepciones los lee el usuario final: en español y con el género correcto.
+- **Reglas de negocio:** se implementan solo las que están en el pedido, con `ReglaNegocioException` y un test unitario por regla. No se preguntan ni se proponen.
+
 ## Paso 5: comprobar
 
-1. Ejecutar `mvn -q test -Dtest=<Entidad>MapperTest`. Si falla por un archivo recién creado, corregirlo. Si falla por otro, informarlo sin tocarlo.
+1. Ejecutar `mvn -q test -Dtest='<Entidad>*Test'`. Si falla por un archivo recién creado, corregirlo. Si falla por otro, informarlo sin tocarlo.
 2. Revisar con `git status` que solo cambiaron los archivos de esta tarea.
 3. Responder con la lista de archivos creados y lo que quedó fuera del alcance. No hacer commit.

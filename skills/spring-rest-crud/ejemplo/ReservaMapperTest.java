@@ -18,11 +18,11 @@ class ReservaMapperTest {
     private final ReservaMapper mapper = new ReservaMapper();
 
     @Test
-    void aEntidad_copiaTodosLosCampos() {
+    void toEntity_copiaTodosLosCampos() {
         Sala sala = sala("Sala Norte");
         Usuario usuario = new Usuario();
 
-        Reserva reserva = mapper.aEntidad(request(sala), sala, usuario);
+        Reserva reserva = mapper.toEntity(request(sala), sala, usuario);
 
         assertThat(reserva.getUsuario()).isSameAs(usuario);
         assertThat(reserva.getCodigo()).isEqualTo("R-1");
@@ -36,25 +36,25 @@ class ReservaMapperTest {
     }
 
     @Test
-    void actualizar_noCambiaElDueno() {
+    void updateEntity_noCambiaElDueno() {
         Sala sala = sala("Sala Norte");
         Usuario usuario = new Usuario();
         Reserva reserva = new Reserva();
         reserva.setUsuario(usuario);
 
-        mapper.actualizar(reserva, request(sala), sala);
+        mapper.updateEntity(reserva, request(sala), sala);
 
         assertThat(reserva.getUsuario()).isSameAs(usuario);
         assertThat(reserva).hasNoNullFieldsOrPropertiesExcept("id");
     }
 
     @Test
-    void aResponse_copiaTodosLosCampos() {
+    void toResponse_copiaTodosLosCampos() {
         Sala sala = sala("Sala Norte");
-        Reserva reserva = mapper.aEntidad(request(sala), sala, new Usuario());
+        Reserva reserva = mapper.toEntity(request(sala), sala, new Usuario());
         ReflectionTestUtils.setField(reserva, "id", UUID.randomUUID());
 
-        ReservaResponse response = mapper.aResponse(reserva);
+        ReservaResponse response = mapper.toResponse(reserva);
 
         assertThat(response).isEqualTo(new ReservaResponse(
                 reserva.getId(),

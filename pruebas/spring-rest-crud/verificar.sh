@@ -50,8 +50,24 @@ mirar() { # carga un archivo, o falla si no existe
 mapper() { # carpeta y nombre de la entidad
   mirar "$1/$2Mapper.java" || return
   si "mapper con @Component" "@Component"
-  si "mapper con los tres métodos" "aEntidad\(.*actualizar\(.*aResponse\("
+  si "mapper con los tres métodos" "toEntity\(.*updateEntity\(.*toResponse\("
   no "mapper sin acceso a la base" "Repository|Service|EntityManager"
+}
+servicio() { # carpeta y nombre de la entidad
+  mirar "$1/$2Service.java" || return
+  si "service de solo lectura por defecto" "@Service @Transactional\(readOnly = true\)|@Transactional\(readOnly = true\) @Service"
+  for m in 'create' 'update' 'delete'; do si "$m con @Transactional" "@Transactional public [A-Za-z]+ $m\("; done
+  si "getAll, getById y findEntity" "PageResponse<$2Response> getAll\(Pageable.*$2Response getById\(UUID.*Optional<$2> findEntity\(UUID"
+  si "borrado con flush y 409" "flush\(\).*DataIntegrityViolationException.*ConflictoException"
+  no "sin repositories ajenos" "import .*Repository;"
+  no "usuario fuera de los parámetros" "public [A-Za-z<>]+ [a-zA-Z]+\([^)]*usuarioId"
+}
+integracion() { # corre el test de integración en una copia del proyecto
+  local copia salida; copia="$(mktemp -d)"
+  cp -R "$proyecto/." "$copia/"
+  cp "$aqui/integracion/$1ServiceTest.java" "$copia/src/test/java/com/empresa/proyecto/${1,,}/"
+  if salida=$(cd "$copia" && SPRING_DATASOURCE_URL="$PRUEBAS_DB" mvn -q -B test -Dtest="$1ServiceTest" 2>&1)
+  then ok "service contra PostgreSQL"; else falla "service contra PostgreSQL"; grep -E '^\[ERROR\]' <<<"$salida" | head -12; fi
 }
 nuevos() { # únicos archivos que podían aparecer
   local hay esperado
@@ -69,7 +85,7 @@ compila() {
 
 echo "== $escenario"
 case "$escenario" in
-  gradle|sin-validation|boot-3-5|git-sucio|sin-usuario|incompleto|entidad-existente|incoherente)
+  gradle|sin-validation|boot-3-5|git-sucio|sin-usuario|sin-service|incompleto|entidad-existente|incoherente)
     sin_cambios ;;
   completo)
     f="$raiz/movimiento/Movimiento.java"
@@ -107,10 +123,12 @@ case "$escenario" in
       si "categoría como referencia" "ReferenciaResponse categoria"
       no "sin dueño en la respuesta" "[uU]suario"
     fi
-    mapper movimiento Movimiento
-    nuevos movimiento/{Movimiento,MovimientoRepository,TipoMovimiento,MovimientoMapper,MovimientoMapperTest}.java \
-      movimiento/dto/Movimiento{Request,Response}.java shared/{Textos,ReferenciaResponse}.java
-    existentes_intactos; compila ;;
+    mapper movimiento Movimiento; servicio movimiento Movimiento
+    nuevos movimiento/{Movimiento,MovimientoRepository,TipoMovimiento,MovimientoMapper,MovimientoMapperTest,MovimientoService}.java \
+      movimiento/dto/Movimiento{Request,Response}.java shared/{Textos,ReferenciaResponse,UsuarioActual}.java \
+      shared/error/ReglaNegocioException.java shared/PageResponse.java shared/error/{NoEncontradoException,ConflictoException}.java
+    existentes_intactos; compila
+    if [ -n "${PRUEBAS_DB:-}" ]; then integracion Movimiento; else echo "  OMITIDO  service contra PostgreSQL: falta PRUEBAS_DB"; fi ;;
   primera-entidad)
     b="$raiz/shared/BaseEntity.java"; u="$raiz/usuario/Usuario.java"
     if [ ! -f "$b" ]; then falla "existe shared/BaseEntity.java"; else
@@ -132,20 +150,20 @@ case "$escenario" in
       si "único en el alta" "existsByEmailIgnoreCase\("
       si "único en la modificación" "existsByEmailIgnoreCaseAndIdNot\("
     fi
-    mapper usuario Usuario
-    nuevos shared/{BaseEntity,Textos}.java usuario/{Usuario,UsuarioRepository,UsuarioMapper,UsuarioMapperTest}.java \
+    mapper usuario Usuario; servicio usuario Usuario; no "sin UsuarioActual" "UsuarioActual"
+    nuevos shared/{BaseEntity,Textos}.java usuario/{Usuario,UsuarioRepository,UsuarioMapper,UsuarioMapperTest,UsuarioService}.java shared/PageResponse.java shared/error/{NoEncontradoException,ConflictoException}.java \
       usuario/dto/Usuario{Request,Response}.java
     existentes_intactos; compila ;;
   segunda-vuelta)
     if mirar persona/Persona.java; then entidad Persona; si "largo 80" "length = 80"; fi
-    mapper persona Persona
-    nuevos shared/{BaseEntity,Textos}.java persona/{Persona,PersonaRepository,PersonaMapper,PersonaMapperTest}.java \
+    mapper persona Persona; servicio persona Persona; no "sin UsuarioActual" "UsuarioActual"
+    nuevos shared/{BaseEntity,Textos}.java persona/{Persona,PersonaRepository,PersonaMapper,PersonaMapperTest,PersonaService}.java shared/PageResponse.java shared/error/{NoEncontradoException,ConflictoException}.java \
       persona/dto/Persona{Request,Response}.java
     existentes_intactos; compila ;;
   reescribir)
     if mirar model/Persona.java; then entidad Persona; no "sin lo anterior" "esMayorDeEdad|fechaNacimiento"; fi
-    mapper model Persona
-    nuevos shared/{BaseEntity,Textos}.java model/{Persona,PersonaRepository,PersonaMapper,PersonaMapperTest}.java \
+    mapper model Persona; servicio model Persona; no "sin UsuarioActual" "UsuarioActual"
+    nuevos shared/{BaseEntity,Textos}.java model/{Persona,PersonaRepository,PersonaMapper,PersonaMapperTest,PersonaService}.java shared/PageResponse.java shared/error/{NoEncontradoException,ConflictoException}.java \
       model/dto/Persona{Request,Response}.java
     compila ;;
   niveles)
@@ -163,9 +181,20 @@ case "$escenario" in
     if mirar domicilio/dto/DomicilioResponse.java; then
       si "tres niveles, uno al lado del otro" "ReferenciaResponse localidad, ReferenciaResponse provincia, ReferenciaResponse pais"
     fi
-    mapper domicilio Domicilio
-    nuevos domicilio/{Domicilio,DomicilioRepository,DomicilioMapper,DomicilioMapperTest}.java \
-      domicilio/dto/Domicilio{CreateRequest,UpdateRequest,Response}.java shared/{Textos,ReferenciaResponse}.java
+    mapper domicilio Domicilio; servicio domicilio Domicilio
+    si "localidad opcional" "localidadId\(\) == null|localidadId == null|id == null"
+    si "localidad inexistente con campo" "ReglaNegocioException\( ?\"localidadId\""
+    nuevos domicilio/{Domicilio,DomicilioRepository,DomicilioMapper,DomicilioMapperTest,DomicilioService}.java shared/PageResponse.java shared/error/{NoEncontradoException,ConflictoException}.java \
+      domicilio/dto/Domicilio{CreateRequest,UpdateRequest,Response}.java shared/{Textos,ReferenciaResponse}.java shared/error/ReglaNegocioException.java
+    existentes_intactos; compila ;;
+  regla)
+    if mirar evento/Evento.java; then entidad Evento; fi
+    mapper evento Evento; servicio evento Evento
+    codigo="$(cat "$raiz"/evento/*.java 2>/dev/null | tr '\n' ' ' | tr -s ' ')"
+    si "regla con campo" 'ReglaNegocioException\( ?"fin"'
+    if [ "$(contar 'new ReglaNegocioException')" -eq 1 ]; then ok "una sola regla"; else falla "una sola regla"; fi
+    codigo="$(cat "$proyecto"/src/test/java/com/empresa/proyecto/evento/*.java 2>/dev/null | tr '\n' ' ')"
+    si "la regla tiene test" "ReglaNegocioException"
     existentes_intactos; compila ;;
   *) echo "Escenario desconocido" >&2; exit 2 ;;
 esac

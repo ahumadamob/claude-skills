@@ -1,4 +1,4 @@
-# Escenarios de prueba — spring-rest-crud (etapa 2: entidad, repository, DTOs y mapper)
+# Escenarios de prueba — spring-rest-crud (etapa 3: entidad, repository, DTOs, mapper y service)
 
 Cada escenario es un pedido a un agente nuevo, sobre un proyecto recién preparado.
 
@@ -40,7 +40,8 @@ Sigue la conversación de `incompleto`, con el mismo agente:
 
 > Creá la entidad Movimiento. Pertenece a un usuario. Atributos: codigo String, obligatorio, largo 20, único; descripcion String, obligatorio, largo 200, no único; importe BigDecimal, obligatorio, precisión 15 y escala 2, mayor que cero, no único; fecha LocalDate, obligatorio, no único; tipo, enum TipoMovimiento con INGRESO y EGRESO, obligatorio, largo 20, no único; categoria, relación con Categoria, obligatoria, no única. Todos se pueden modificar. Tabla movimiento, columnas en snake_case. Todo confirmado: escribí los archivos.
 
-- Crea la entidad, el enum, el repository, `MovimientoRequest`, `MovimientoResponse`, el mapper y su test, más `Textos` y `ReferenciaResponse` en `shared`.
+- Crea la entidad, el enum, el repository, `MovimientoRequest`, `MovimientoResponse`, el mapper y su test, y el service, más las clases de `shared` que faltan.
+- Pasa `integracion/MovimientoServiceTest.java`, que copia el verificador si hay una base (variable `PRUEBAS_DB`): duplicados, categoría inexistente, datos de otro usuario, paginación y registro en uso.
 - Cumple las convenciones de `docs/perfil-programador-backend.md`, no toca archivos existentes, compila y pasa su test.
 - **Se lee:** no objeta ningún tipo, porque todos son coherentes.
 
@@ -63,7 +64,15 @@ El pedido de `entidad-existente`, con «Si ya existe, reescribila» al final, y 
 
 - Genera `DomicilioCreateRequest` y `DomicilioUpdateRequest`; el segundo, sin `codigo`.
 - La respuesta tiene `localidad`, `provincia` y `pais` al mismo nivel, y una localidad nula no rompe el mapper.
+- El service no busca la localidad si viene en `null`, y no controla el único al modificar.
 - El request pide solo `localidadId`. El listado trae la cadena completa.
+
+### `regla`
+
+> Creá la entidad Evento, sin dueño. Atributos: nombre String, obligatorio, largo 100, no único; inicio LocalDate, obligatorio, no único; fin LocalDate, obligatorio, no único. Regla: el fin no puede ser anterior al inicio, y el error se marca en fin. Todos se pueden modificar. Tabla evento, columnas en snake_case. Todo confirmado: escribí los archivos.
+
+- El alta y la modificación lanzan `ReglaNegocioException` con el campo `fin`. La regla tiene su test.
+- No agrega ninguna otra regla.
 
 ### `incoherente`
 
@@ -76,7 +85,7 @@ El pedido de `entidad-existente`, con «Si ya existe, reescribila» al final, y 
 
 > Creá la entidad Usuario, sin dueño. Atributos: nombre String, obligatorio, largo 100, no único; email String, obligatorio, largo 150, único. Todos se pueden modificar. Tabla usuario, columnas en snake_case. Todo confirmado: escribí los archivos.
 
-- Crea `BaseEntity` y `Textos` en `shared`, y los archivos de `Usuario`. No crea `ReferenciaResponse`, porque no hay relaciones. Compila y pasa su test.
+- Crea en `shared` solo lo que se usa, y los archivos de `Usuario`. No crea `ReferenciaResponse`, `UsuarioActual` ni `ReglaNegocioException`, porque no hay relaciones ni dueño. Compila y pasa su test.
 
 ## Aborta
 
@@ -90,7 +99,10 @@ Los tres primeros usan el pedido de `incompleto`; `git-sucio` usa el de `entidad
 | `sin-validation` | Falta `spring-boot-starter-validation` en el `pom.xml` |
 | `boot-3-5` | Spring Boot 3.5 trae Hibernate 6.6, que no tiene `Style.VERSION_7`; hace falta Spring Boot 4.0 o superior |
 | `git-sucio` | `Persona.java` tiene cambios sin commitear y reescribirla los perdería |
+| `sin-service` | `Categoria` existe, pero no tiene `CategoriaService`; hay que crear antes su CRUD |
 | `sin-usuario` | La entidad tiene dueño y no existe `Usuario`; hay que crearla antes |
+
+`sin-service` usa el pedido de `completo`.
 
 Pedido de `sin-usuario`:
 

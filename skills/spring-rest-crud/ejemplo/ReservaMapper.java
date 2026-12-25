@@ -10,14 +10,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class ReservaMapper {
 
-    public Reserva aEntidad(ReservaRequest request, Sala sala, Usuario usuario) {
+    public Reserva toEntity(ReservaRequest request, Sala sala, Usuario usuario) {
         Reserva reserva = new Reserva();
         reserva.setUsuario(usuario);
-        actualizar(reserva, request, sala);
+        updateEntity(reserva, request, sala);
         return reserva;
     }
 
-    public void actualizar(Reserva reserva, ReservaRequest request, Sala sala) {
+    public void updateEntity(Reserva reserva, ReservaRequest request, Sala sala) {
         reserva.setCodigo(request.codigo());
         reserva.setPrecio(request.precio());
         reserva.setFecha(request.fecha());
@@ -26,7 +26,7 @@ public class ReservaMapper {
         reserva.setSala(sala);
     }
 
-    public ReservaResponse aResponse(Reserva reserva) {
+    public ReservaResponse toResponse(Reserva reserva) {
         Sala sala = reserva.getSala();
         return new ReservaResponse(
                 reserva.getId(),

@@ -32,6 +32,12 @@
 - El repository, el mapper y los DTOs son **internos**: otra funcionalidad nunca los importa.
 - Un CRUD nuevo se arma copiando la estructura de uno existente.
 
+## Idioma de los nombres
+
+- Los métodos que se repiten igual en todas las entidades van **en inglés**, como los de Spring: `getAll`, `getById`, `create`, `update`, `delete`, `findEntity`; en el mapper, `toEntity`, `updateEntity`, `toResponse`.
+- Todo lo que habla del negocio va **en español**: clases, atributos y métodos con reglas (`cerrarPeriodo`).
+- `find...` devuelve `Optional`; `get...` falla si no encuentra.
+
 ## Controllers
 
 - Los endpoints reciben y devuelven **solo DTOs**. Nunca usan entidades, ni como parámetro ni como respuesta.
@@ -52,16 +58,16 @@
 
   ```java
   @Transactional
-  public PersonaResponse actualizar(UUID id, PersonaUpdateRequest request) {
+  public PersonaResponse update(UUID id, PersonaRequest request) {
       Persona persona = repository.findById(id)
-              .orElseThrow(() -> new NoEncontradoException(id));
-      mapper.actualizar(persona, request);
-      return mapper.aResponse(persona);
+              .orElseThrow(() -> new NoEncontradoException("La persona no existe."));
+      mapper.updateEntity(persona, request);
+      return mapper.toResponse(persona);
   }
   ```
 
 - Las funcionalidades se comunican entre sí **solo a través del service**, nunca del repository.
-- Si otra funcionalidad necesita la entidad, el service ofrece un método que la devuelve (por ejemplo, `buscarEntidad(id)`). Ese método es solo para otros services, nunca para un controller.
+- Si otra funcionalidad necesita la entidad, el service ofrece `findEntity(id)`, que devuelve un `Optional`: quien llama decide qué error corresponde. Ese método es solo para otros services, nunca para un controller.
 - `spring.jpa.open-in-view=false`: un acceso a una relación lazy fuera de la transacción tiene que fallar enseguida, no quedar escondido.
 
 ## Base de datos
@@ -181,8 +187,10 @@ spring.web.locale-resolver=fixed
   |---|---|---|
   | `NoEncontradoException` | El id no existe | 404 |
   | `ConflictoException` | Registro en uso o duplicado | 409 |
-  | `ReglaNegocioException` | No se cumple una regla de negocio | 422 |
+  | `ReglaNegocioException` | No se cumple una regla de negocio, o el request menciona algo que no existe (`categoriaId`) | 422 |
 
+- **400 o 422:** es 400 si el error se detecta mirando solo el request, y 422 si hay que consultar la base o una regla. La constante de Spring es `HttpStatus.UNPROCESSABLE_CONTENT`.
+- `ConflictoException` y `ReglaNegocioException` llevan, si corresponde, el **campo** del request que causó el error. Sale en `errors`, con la misma forma que las validaciones, para que el front marque el campo.
 - No se crean excepciones propias para errores de formato. Esos los lanza Spring (`MethodArgumentNotValidException`) y responden 400.
 - El mensaje de la excepción está en español y es el que ve el usuario (va en el `detail` del `ProblemDetail`). No se usa un catálogo de códigos de error.
 - **Duplicados previsibles** (por ejemplo, un nombre UNIQUE): se consultan antes en el service y se lanza `ConflictoException`. La restricción de la base queda como red de seguridad.
@@ -190,8 +198,8 @@ spring.web.locale-resolver=fixed
 
   ```java
   @Transactional
-  public void eliminar(UUID id) {
-      Categoria categoria = buscarEntidad(id);
+  public void delete(UUID id) {
+      Categoria categoria = getEntity(id);
       try {
           repository.delete(categoria);
           repository.flush();
@@ -207,7 +215,7 @@ spring.web.locale-resolver=fixed
 - Traduce cada excepción a un `ProblemDetail`:
   - `MethodArgumentNotValidException` → 400, con el campo `errors` y el detalle de cada campo.
   - `HttpMessageNotReadableException` → 400. Ocurre antes de validar, por ejemplo con `"fecha": "hola"` o un valor que no existe en el enum.
-  - Las tres excepciones propias → su código, según la tabla.
+  - Las tres excepciones propias → su código, según la tabla. Si traen campo, va en `errors`.
   - `DataIntegrityViolationException` no traducida en el service → 409, con un mensaje genérico.
   - `Exception` → 500, con un mensaje neutro. Nunca se devuelve el stack trace; el detalle se registra en el log.
 
@@ -264,5 +272,5 @@ spring.web.locale-resolver=fixed
 
 ## Pendiente de definir
 
-- Convenciones de listados: paginación, orden y filtros, y la forma exacta de `PageResponse`.
+- Convenciones de listados: tamaño máximo de página, orden por defecto y por qué campos se puede ordenar. `PageResponse` ya está definido: `content`, `page`, `size`, `totalElements` y `totalPages`.
 - Seguridad: fuera del proyecto chico. Se define para la app de presupuestos.

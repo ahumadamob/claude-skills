@@ -7,9 +7,10 @@ escenario="${1:?falta el escenario}"; destino="${2:?falta la carpeta de destino}
 persona=src/main/java/com/empresa/proyecto/model/Persona.java
 
 case "$escenario" in
+  sin-service) variante=completo ;;
   gradle|sin-validation|boot-3-5|completo|niveles) variante=$escenario ;;
   git-sucio|entidad-existente|reescribir)             variante=con-persona ;;
-  sin-usuario|incompleto|incoherente|primera-entidad) variante= ;;
+  sin-usuario|incompleto|incoherente|primera-entidad|regla) variante= ;;
   *) echo "Escenario desconocido: $escenario" >&2; exit 2 ;;
 esac
 [ ! -e "$destino" ] || { echo "Ya existe: $destino" >&2; exit 2; }
@@ -18,6 +19,7 @@ mkdir -p "$destino"
 cp -R "$aqui/proyectos/base/." "$destino/"
 if [ -n "$variante" ]; then cp -R "$aqui/proyectos/$variante/." "$destino/"; fi
 if [ "$escenario" = gradle ]; then rm "$destino/pom.xml"; fi
+if [ "$escenario" = sin-service ]; then rm "$destino"/src/main/java/com/empresa/proyecto/categoria/CategoriaService.java; fi
 
 git -C "$destino" init -q
 git -C "$destino" add -A
